@@ -489,7 +489,7 @@ def save_nwb(save_folder):
         )
         # link to external data
         external_data = settings["filelist"] if "filelist" in settings else [""]
-        image_series = TwoPhotonSeries(
+        series_kwargs = dict(
             name="TwoPhotonSeries",
             dimension=[dbs[0]["Ly"], dbs[0]["Lx"]],
             external_file=external_data,
@@ -499,6 +499,12 @@ def save_nwb(save_folder):
             starting_time=0.0,
             rate=settings["fs"] * dbs[0]["nplanes"],
         )
+        try:
+            # newer pynwb requires num_samples for external data with a rate
+            image_series = TwoPhotonSeries(
+                **series_kwargs, num_samples=int(dbs[0]["nframes"] * dbs[0]["nplanes"]))
+        except TypeError:  # older pynwb does not accept num_samples
+            image_series = TwoPhotonSeries(**series_kwargs)
         nwbfile.add_acquisition(image_series)
 
         # processing

@@ -253,10 +253,12 @@ def compute_filters_and_norm(refImg, norm_frames=True, spatial_smooth=1.15, spat
         maskMulNR, maskOffsetNR, cfRefImgNR, blocks, rmin, rmax). If refImg is
         a list, returns a list of such tuples.
     """
-    if isinstance(refImg, list):
+    if isinstance(refImg, list) or (isinstance(refImg, np.ndarray) and refImg.ndim == 3):
         refAndMasks_all = []
-        for rimg in refImg:
-
+        tqdm_out = TqdmToLogger(logger, level=logging.INFO)
+        logger.info(f"Computing fft+filtered reference frames")
+        for n in trange(len(refImg), mininterval=1, file=tqdm_out):
+            rimg = refImg[n]
             refAndMasks = compute_filters_and_norm(rimg, norm_frames=norm_frames, 
                                                    spatial_smooth=spatial_smooth, 
                                                    spatial_taper=spatial_taper, 
@@ -572,7 +574,7 @@ def register_frames(f_align_in, refImg, f_align_out=None, batch_size=100,
 
     n_frames, Ly, Lx = f_align_in.shape
 
-    if isinstance(refImg, list):
+    if isinstance(refImg, list) or (isinstance(refImg, np.ndarray) and refImg.ndim == 3):
         nZ = len(refImg)
         logger.info(f"List of reference frames len = {nZ}")
     else:

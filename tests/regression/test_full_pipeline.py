@@ -26,9 +26,8 @@ def test_1plane_1chan_with_batches_metrics_and_exported_to_nwb_format(test_setti
 		# ))
 		ogts = utils.get_list_of_data(outputs_to_check, db['data_path'][0].parent.joinpath(f"test_outputs/{nplanes}plane{db['nchannels']}chan1500/suite2p/plane{i}"))
 		otests = utils.get_list_of_data(outputs_to_check, Path(db['save_path0']).joinpath(f"suite2p/plane{i}"))
-		for j, (oc, ogt, otest) in enumerate(zip(outputs_to_check, ogts, otests)):
-			print(oc)
-			assert utils.compare_list_of_outputs([oc], [ogt], [otest])
+		mismatches = utils.find_output_mismatches(outputs_to_check, ogts, otests)
+		assert not mismatches, f"plane{i}: " + "; ".join(mismatches)
 		
 	# Read Nwb data and make sure it's identical to output data
 	stat, nwb_settings, F, Fneu, spks, iscell, probcell, redcell, probredcell = \
@@ -62,16 +61,12 @@ def test_2plane_2chan_with_batches(test_settings):
 	if db['nchannels'] == 2:
 		outputs_to_check.extend(['F_chan2', 'Fneu_chan2'])
 	for i in range(nplanes):
-		ogts = utils.get_list_of_data(outputs_to_check, db['data_path'][0].parent.joinpath(f"test_outputs/{nplanes}plane{db['nchannels']}chan1500/suite2p/plane{i}"))
-		otests = utils.get_list_of_data(outputs_to_check, Path(db['save_path0']).joinpath(f"suite2p/plane{i}"))
-		for j, (oc, ogt, otest) in enumerate(zip(outputs_to_check, ogts, otests)):
-			print(oc)
-			assert utils.compare_list_of_outputs([oc], [ogt], [otest])
-		# assert all(utils.compare_list_of_outputs(
-		# 	outputs_to_check,
-		# 	utils.get_list_of_data(outputs_to_check, db['data_path'][0].parent.joinpath(f"test_outputs/{nplanes}plane{db['nchannels']}chan1500/suite2p/plane{i}")),
-		# 	utils.get_list_of_data(outputs_to_check, Path(db['save_path0']).joinpath(f"suite2p/plane{i}")),
-		# ))
+		mismatches = utils.find_output_mismatches(
+			outputs_to_check,
+			utils.get_list_of_data(outputs_to_check, db['data_path'][0].parent.joinpath(f"test_outputs/{nplanes}plane{db['nchannels']}chan1500/suite2p/plane{i}")),
+			utils.get_list_of_data(outputs_to_check, Path(db['save_path0']).joinpath(f"suite2p/plane{i}")),
+		)
+		assert not mismatches, f"plane{i}: " + "; ".join(mismatches)
 
 
 # def test_mesoscan_2plane_2z(test_settings):

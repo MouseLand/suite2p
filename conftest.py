@@ -18,7 +18,7 @@ def data_dir():
     data_path.mkdir(exist_ok=True)
     download_cached_inputs(data_path)
     cached_outputs = data_path.joinpath('test_outputs')
-    cached_outputs_url = 'https://osf.io/download/69890549bffbac83ffe2530a'
+    cached_outputs_url = 'https://osf.io/download/6b22cb5351c4eaf5b62b9381'
     if not os.path.exists(cached_outputs):
         extract_zip(data_path.joinpath('test_outputs.zip'), cached_outputs_url, data_path)
     return data_path

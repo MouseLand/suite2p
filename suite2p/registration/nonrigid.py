@@ -313,14 +313,13 @@ def phasecorr(data, blocks, maskMul, maskOffset, cfRefImg, snr_thresh,
         Y[:, n] = data[:, yind[0]:yind[-1], xind[0]:xind[-1]]
     Y = Y.float() * maskMul + maskOffset
     batch = min(64, Y.shape[1])  #16
+    # calculate ccsm: only the lags within +/- lhalf are used, so only those are
+    # transformed back
+    lhalf = lcorr + lpad
+    cc0 = torch.empty((nimg, nb, 2 * lhalf + 1, 2 * lhalf + 1), dtype=Y.dtype, device=device)
     for n in np.arange(0, nb, batch):
         nend = min(Y.shape[1], n + batch)
-        Y[:, n:nend] = convolve(mov=Y[:, n:nend], img=cfRefImg[n:nend])
-    
-    # calculate ccsm
-    lhalf = lcorr + lpad
-    cc0 = torch.cat((torch.cat((Y[..., -lhalf:, -lhalf:], Y[..., -lhalf:, :lhalf + 1]), axis=-1),
-                    torch.cat((Y[..., :lhalf + 1, -lhalf:], Y[..., :lhalf + 1, :lhalf + 1]), axis=-1)), axis=-2)
+        cc0[:, n:nend] = convolve(mov=Y[:, n:nend], img=cfRefImg[n:nend], lcorr=lhalf)
     cc0 = cc0.permute(1, 0, 2, 3)
     cc0 = cc0.reshape(cc0.shape[0], -1)
     cc0 = cc0.cpu().numpy()

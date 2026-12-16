@@ -36,6 +36,47 @@ def compare_list_of_outputs(output_name_list, data_list_one, data_list_two) -> I
             # rtol=1e-3: float results differ slightly across CPUs (e.g. GitHub runners)
             yield np.allclose(data1, data2, rtol=1e-3, atol=5e-2)
 
+def find_output_mismatches(output_name_list, data_list_one, data_list_two, rtol=1e-3, atol=5e-2):
+    """Compare ground-truth outputs (data_list_one) to test outputs (data_list_two).
+
+    Uses the same criteria as compare_list_of_outputs, but returns a list of
+    human-readable descriptions of every output that fails (empty if all pass).
+    """
+    mismatches = []
+    for output, gt, test in zip(output_name_list, data_list_one, data_list_two):
+        if output == 'redcell':
+            continue
+        if len(gt) != len(test):
+            mismatches.append(f"{output}: number of ROIs differs (expected {len(gt)}, got {len(test)})")
+            continue
+        if output == 'stat':
+            bad = [(n, k) for n, (gt_dict, test_dict) in enumerate(zip(gt, test))
+                   for k in ('ypix', 'xpix', 'lam')
+                   if k in gt_dict and not (np.shape(gt_dict[k]) == np.shape(test_dict[k])
+                                            and np.allclose(gt_dict[k], test_dict[k], rtol=1e-4, atol=5e-2))]
+            if bad:
+                mismatches.append(f"stat: {len(bad)} ROI fields differ, first few (roi, key): {bad[:5]}")
+        elif output == 'iscell':
+            n_diff = int((gt[:, 0] != test[:, 0]).sum())
+            if n_diff >= 5:
+                mismatches.append(f"iscell: {n_diff} ROIs classified differently (allowed < 5)")
+        else:
+            if gt.shape != test.shape:
+                mismatches.append(f"{output}: shape differs (expected {gt.shape}, got {test.shape})")
+                continue
+            diff = np.abs(gt.astype(np.float64) - test.astype(np.float64))
+            bad = diff > atol + rtol * np.abs(gt)
+            if bad.any():
+                rows = np.unique(np.nonzero(bad)[0]) if bad.ndim > 1 else np.array([])
+                worst = np.unravel_index(np.argmax(diff), diff.shape)
+                mismatches.append(
+                    f"{output}: {int(bad.sum())}/{bad.size} values outside tolerance "
+                    f"(rtol={rtol}, atol={atol}) in {len(rows)} ROIs; max abs diff "
+                    f"{diff[worst]:.4g} at {tuple(int(w) for w in worst)} "
+                    f"(expected {gt[worst]:.6g}, got {test[worst]:.6g})")
+    return mismatches
+
+
 class FullPipelineTestUtils:
     """
     Utility functions specific to test_full_pipeline.py. Mostly contains settings initialization

@@ -4,13 +4,15 @@ import shutil
 import numpy as np
 import copy
 import torch
+import tempfile
+from tifffile import imwrite
 
 
 from pathlib import Path
 import sys
 sys.path.insert(0, '../')
 from conftest import initialize_settings, download_cached_inputs #Guarantees that tests and this script use the same settings
-from tests.regression.utils import FullPipelineTestUtils, DetectionTestUtils, ExtractionTestUtils
+from tests.regression.utils import FullPipelineTestUtils, DetectionTestUtils, ExtractionTestUtils, RegistrationTestUtils
 from suite2p.extraction import masks
 
 # =============================================================================
@@ -89,6 +91,13 @@ class TestDataConfigs:
         'output_dir': 'extraction',
         'baseline_methods': ['maximin', 'constant', 'constant_prctile'],
         'subdirs': ['1plane1chan', '2plane2chan']
+    }
+
+    # Registration Test Configurations
+    REGISTRATION = {
+        'output_dir': 'registration',
+        'bidi_input': 'registration/bidi_shift_input.tif',
+        'bidi_output': 'regression_bidi_output.tif',
     }
 
 current_dir = Path(os.getcwd())
@@ -358,6 +367,31 @@ class GenerateExtractionTestData:
 		GenerateExtractionTestData.generate_extraction_output_1plane1chan(db, settings)
 		GenerateExtractionTestData.generate_extraction_output_2plane2chan(db, settings)
 
+class GenerateRegistrationTestData:
+	# Registration Tests
+	@staticmethod
+	def generate_bidi_test_data(db, settings):
+		"""
+		Generates expected output for test_register_binary_do_bidi_output of
+		test_registration_pipeline.py: rigid registration of bidi_shift_input.tif
+		with bidiphase estimation and correction.
+		"""
+		cfg = TestDataConfigs.REGISTRATION
+		reg_settings = RegistrationTestUtils.initialize_settings_bidi(settings)
+		with tempfile.TemporaryDirectory() as tmp_dir:
+			registered, reg_outputs = RegistrationTestUtils.run_registration(
+				Path(db['data_path'][0]).joinpath(cfg['bidi_input']), tmp_dir,
+				reg_settings, settings['torch_device'])
+		output_file = test_data_dir_path.joinpath(cfg['output_dir'], cfg['bidi_output'])
+		imwrite(str(output_file), registered)
+		print(f"Saved {output_file} (bidiphase = {reg_outputs['bidiphase']})")
+
+	@staticmethod
+	def generate_all_data(db, settings):
+		registration_dir = test_data_dir_path.joinpath(TestDataConfigs.REGISTRATION['output_dir'])
+		registration_dir.mkdir(parents=True, exist_ok=True)
+		GenerateRegistrationTestData.generate_bidi_test_data(db, settings)
+
 def extract_helper(settings, extract_input, plane):
 	plane_dir = Path(settings['save_path0']).joinpath(f'suite2p/plane{plane}')
 	print(plane_dir)
@@ -414,6 +448,8 @@ def main():
 	GenerateClassificationTestData.generate_all_data(class_db, class_settings)
 	ext_db, ext_settings = initialize_settings(test_data_dir_path, test_input_dir_path)
 	GenerateExtractionTestData.generate_all_data(ext_db, ext_settings)
+	reg_db, reg_settings = initialize_settings(test_data_dir_path, test_input_dir_path)
+	GenerateRegistrationTestData.generate_all_data(reg_db, reg_settings)
 	return
 
 if __name__ == '__main__':

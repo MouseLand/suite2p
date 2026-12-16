@@ -177,11 +177,18 @@ def compute_reference(frames, settings=default_settings(), device=torch.device("
         maskMul, maskOffset, cfRefImg = compute_filters_and_norm(refImg, False, settings["smooth_sigma"],
                                            settings["spatial_taper"], block_size=None, device=device)[:3]
 
+        # shifts and correlations of all frames, kept on the device
+        cmax_all = torch.zeros(fr_reg.shape[0], dtype=torch.float32, device=device)
+        ymax_all = torch.zeros(fr_reg.shape[0], dtype=torch.int, device=device)
+        xmax_all = torch.zeros(fr_reg.shape[0], dtype=torch.int, device=device)
         for k in range(0, fr_reg.shape[0], batch_size):
             fr_reg_batch = fr_reg[k:min(k + batch_size, fr_reg.shape[0])].to(device)
             ymax, xmax, cmax = rigid.phasecorr(fr_reg_batch, cfRefImg, maskMul, maskOffset,
                 maxregshift=settings["maxregshift"],
                 smooth_sigma_time=settings["smooth_sigma_time"])[:3]
+            cmax_all[k:min(k + batch_size, fr_reg.shape[0])] = cmax.float()
+            ymax_all[k:min(k + batch_size, fr_reg.shape[0])] = ymax
+            xmax_all[k:min(k + batch_size, fr_reg.shape[0])] = xmax
             
             # shift frames to reference
             fr_reg_batch = torch.stack([torch.roll(frame, shifts=(-dy, -dx), dims=(0, 1))
@@ -190,15 +197,15 @@ def compute_reference(frames, settings=default_settings(), device=torch.device("
 
         # frames to average for new reference
         nmax = max(2, int(frames.shape[0] * (1. + iter) / (2 * niter)))
-        isort = torch.argsort(-cmax)[:nmax].cpu()
-        refImg = fr_reg[isort].double().mean(dim=0)
+        isort = torch.argsort(-cmax_all)[:nmax]
+        refImg = fr_reg[isort.cpu()].double().mean(dim=0)
         
         # recenter reference image
         if device.type == 'mps':
             # MPS backend currently can not support float64
-            dy, dx = -torch.round(ymax[isort].to(torch.float32).mean()).int(), -torch.round(xmax[isort].to(torch.float32).mean()).int()
+            dy, dx = -torch.round(ymax_all[isort].to(torch.float32).mean()).int(), -torch.round(xmax_all[isort].to(torch.float32).mean()).int()
         else:
-            dy, dx = -torch.round(ymax[isort].double().mean()).int(), -torch.round(xmax[isort].double().mean()).int()
+            dy, dx = -torch.round(ymax_all[isort].double().mean()).int(), -torch.round(xmax_all[isort].double().mean()).int()
         refImg = torch.roll(refImg, shifts=(-dy, -dx), dims=(0, 1))
         refImg = refImg.numpy().astype("int16")
         
@@ -253,10 +260,12 @@ def compute_filters_and_norm(refImg, norm_frames=True, spatial_smooth=1.15, spat
         maskMulNR, maskOffsetNR, cfRefImgNR, blocks, rmin, rmax). If refImg is
         a list, returns a list of such tuples.
     """
-    if isinstance(refImg, list):
+    if isinstance(refImg, list) or (isinstance(refImg, np.ndarray) and refImg.ndim == 3):
         refAndMasks_all = []
-        for rimg in refImg:
-
+        tqdm_out = TqdmToLogger(logger, level=logging.INFO)
+        logger.info(f"Computing fft+filtered reference frames")
+        for n in trange(len(refImg), mininterval=1, file=tqdm_out):
+            rimg = refImg[n]
             refAndMasks = compute_filters_and_norm(rimg, norm_frames=norm_frames, 
                                                    spatial_smooth=spatial_smooth, 
                                                    spatial_taper=spatial_taper, 
@@ -572,7 +581,7 @@ def register_frames(f_align_in, refImg, f_align_out=None, batch_size=100,
 
     n_frames, Ly, Lx = f_align_in.shape
 
-    if isinstance(refImg, list):
+    if isinstance(refImg, list) or (isinstance(refImg, np.ndarray) and refImg.ndim == 3):
         nZ = len(refImg)
         logger.info(f"List of reference frames len = {nZ}")
     else:

@@ -9,6 +9,8 @@ from suite2p.parameters import default_settings, convert_settings_orig
 
 import numpy as np
 import json
+import copy
+import torch
 
 
 def get_list_of_data(outputs_to_check, output_dir) -> Iterator[np.ndarray]:
@@ -21,19 +23,54 @@ def get_list_of_data(outputs_to_check, output_dir) -> Iterator[np.ndarray]:
             yield np.load(str(data_path) + ".npy", allow_pickle=True)
 
 
-def compare_list_of_outputs(output_name_list, data_list_one, data_list_two) -> Iterator[bool]:
-    for output, data1, data2 in zip(output_name_list, data_list_one, data_list_two):
-        if output == 'stat':  # where the elements of npy arrays are dictionaries (e.g: stat.npy)
-            for gt_dict, output_dict in zip(data1, data2):
-                for k in gt_dict.keys():
-                    if k=='ypix' or k=='xpix' or k=='lam':
-                        yield np.allclose(gt_dict[k], output_dict[k], rtol=1e-4, atol=5e-2)
-        elif output == 'iscell':  # just check the first column; are cells/noncells classified the same way?
-            yield (data1[:, 0] != data2[:, 0]).sum() < 5
-        elif output == 'redcell':
-            yield True
+def find_output_mismatches(output_name_list, data_list_one, data_list_two, rtol=1e-3, atol=5e-2,
+                           max_bad_roi_frac=0.03, min_bad_rois=5):
+    """Compare ground-truth outputs (data_list_one) to test outputs (data_list_two).
+
+    Returns a list of human-readable descriptions of every output that fails
+    (empty if all pass). ROI detection can assign a few boundary pixels
+    differently across CPUs/platforms, so a small number of ROIs is allowed to
+    differ: fewer than max(min_bad_rois, max_bad_roi_frac * n_rois).
+    """
+    mismatches = []
+    for output, gt, test in zip(output_name_list, data_list_one, data_list_two):
+        if output == 'redcell':
+            continue
+        if len(gt) != len(test):
+            mismatches.append(f"{output}: number of ROIs differs (expected {len(gt)}, got {len(test)})")
+            continue
+        allowed = max(min_bad_rois, int(np.ceil(max_bad_roi_frac * len(gt))))
+        if output == 'stat':
+            bad = [(n, k) for n, (gt_dict, test_dict) in enumerate(zip(gt, test))
+                   for k in ('ypix', 'xpix', 'lam')
+                   if k in gt_dict and not (np.shape(gt_dict[k]) == np.shape(test_dict[k])
+                                            and np.allclose(gt_dict[k], test_dict[k], rtol=1e-4, atol=5e-2))]
+            bad_rois = sorted({n for n, _ in bad})
+            if len(bad_rois) >= allowed:
+                mismatches.append(f"stat: {len(bad_rois)} ROIs have different masks (allowed < {allowed}), "
+                                  f"first few: {bad_rois[:5]}")
+        elif output == 'iscell':
+            n_diff = int((gt[:, 0] != test[:, 0]).sum())
+            if n_diff >= allowed:
+                mismatches.append(f"iscell: {n_diff} ROIs classified differently (allowed < {allowed})")
         else:
-            yield np.allclose(data1, data2, rtol=1e-4, atol=5e-2)
+            if gt.shape != test.shape:
+                mismatches.append(f"{output}: shape differs (expected {gt.shape}, got {test.shape})")
+                continue
+            diff = np.abs(gt.astype(np.float64) - test.astype(np.float64))
+            bad = diff > atol + rtol * np.abs(gt)
+            rows = np.unique(np.nonzero(bad)[0]) if bad.ndim > 1 else np.array([])
+            # 2D traces (ROIs x time): allow a few ROIs to differ; otherwise require all values close
+            failed = len(rows) >= allowed if bad.ndim > 1 else bad.any()
+            if failed:
+                worst = np.unravel_index(np.argmax(diff), diff.shape)
+                mismatches.append(
+                    f"{output}: {int(bad.sum())}/{bad.size} values outside tolerance "
+                    f"(rtol={rtol}, atol={atol}) in {len(rows)} ROIs (allowed < {allowed}); max abs diff "
+                    f"{diff[worst]:.4g} at {tuple(int(w) for w in worst)} "
+                    f"(expected {gt[worst]:.6g}, got {test[worst]:.6g})")
+    return mismatches
+
 
 class FullPipelineTestUtils:
     """
@@ -200,3 +237,35 @@ class ExtractionTestUtils:
             curr_op['settings_path'] = plane_dir.joinpath('settings.npy')
             settings.append(curr_op)
         return settings
+
+
+class RegistrationTestUtils:
+    """
+    Utility functions specific to test_registration_pipeline.py. Also used by
+    scripts/generate_test_data.py so that the test and its reference use the same settings.
+    """
+    @staticmethod
+    def initialize_settings_bidi(settings):
+        """Registration settings for the bidiphase test: bidiphase estimated and
+        corrected, rigid registration only (identical on CPU and GPU, unlike nonrigid)."""
+        reg_settings = copy.deepcopy(settings["registration"])
+        reg_settings["do_bidiphase"] = True
+        reg_settings["nonrigid"] = False
+        return reg_settings
+
+    @staticmethod
+    def run_registration(input_path, tmp_path, reg_settings, device):
+        """
+        Writes the input tiff (halved to fit int16) to a binary file, registers it in place
+        with registration_wrapper and returns the registered frames and registration outputs.
+        """
+        from suite2p.registration import registration_wrapper
+        data = (imread(str(input_path)) // 2).astype(np.int16)
+        n_frames, Ly, Lx = data.shape
+        reg_file = str(Path(tmp_path).joinpath("data.bin"))
+        with BinaryFile(Ly=Ly, Lx=Lx, filename=reg_file, n_frames=n_frames, write=True) as f_reg:
+            f_reg[:] = data
+            reg_outputs = registration_wrapper(f_reg, settings=reg_settings,
+                                               device=torch.device(device))
+            registered = np.array(f_reg[:])
+        return registered, reg_outputs

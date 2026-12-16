@@ -44,7 +44,7 @@ DB = {
             "min": None,
             "max": None,
             "default": "tif",
-            "description": "Can be ['tif', 'h5', 'nwb', 'nd2', 'bruker', 'movie', 'dcimg'].",
+            "description": "Can be ['tif', 'h5', 'sbx', 'nwb', 'nd2', 'bruker', 'movie', 'dcimg'].",
         },
         "keep_movie_raw": {
             "gui_name": "Keep movie raw",
@@ -232,7 +232,8 @@ SETTINGS = {
         "min": 0.,
         "max": 10.,
         "default": 1.,
-        "description": "Timescale for deconvolution and binning in seconds.",
+        "description": "Timescale for deconvolution and binning in seconds. "
+                       "0.25-0.5 recommended for gcamp8s and 1-1.25 for gcamp6.",
     },
     "fs": {
         "gui_name": "Sampling frequency",
@@ -998,8 +999,10 @@ def set_settings_orig(settings, settings_in):
             settings[key] = settings_in[key]   
             del settings_in[key]
 
-def convert_settings_orig(settings_in, db=default_db(), settings=default_settings()):
+def convert_settings_orig(settings_in, db=None, settings=None):
     """ convert settings from old suite2p to new suite2p db and settings format """
+    db = default_db() if db is None else db
+    settings = default_settings() if settings is None else settings
     set_db(db, settings_in)
     set_settings(settings, settings_in)
     set_settings_orig(settings, settings_in)

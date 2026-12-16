@@ -7,7 +7,12 @@ from pathlib import Path
 from tifffile import imread
 import contextlib
 import os
+import copy
+import torch
 from suite2p import registration, io #import register_binary
+from suite2p.registration import bidiphase
+from suite2p.registration import register
+import utils
 
 
 def prepare_for_registration(op, input_file_name, dimensions):
@@ -93,17 +98,23 @@ def check_registration_output(op, dimensions, input_path, reg_output_path_list, 
     return reg_settings
 
 
-#def test_register_binary_do_bidi_output(test_settings):
-#    """
-#    Regression test that checks the output of register_binary given the `input.tif` with the bidiphase,
-#    """
-#    test_settings['do_bidiphase'] = True
-#    check_registration_output(
-#        test_settings, (404, 360),
-#        test_settings['data_path'][0].joinpath('registration/bidi_shift_input.tif'),
-#        [str(Path(test_settings['save_path0']).joinpath('reg_tif/file000_chan0.tif'))],
-#        [str(Path(test_settings['data_path'][0]).joinpath('registration/regression_bidi_output.tif'))]
-#    )
+def test_register_binary_do_bidi_output(test_settings, tmp_path):
+    """
+    Checks registration of `bidi_shift_input.tif` with bidiphase estimation and
+    correction turned on (rigid registration only): the known offset (-3 px) is
+    estimated and the registered movie matches the reference output pixel for pixel.
+    """
+    db, settings = test_settings
+    reg_settings = utils.RegistrationTestUtils.initialize_settings_bidi(settings)
+    registered, reg_outputs = utils.RegistrationTestUtils.run_registration(
+        db["data_path"][0].joinpath("registration/bidi_shift_input.tif"),
+        tmp_path, reg_settings, settings["torch_device"])
+    expected = imread(str(Path(db["data_path"][0]).parent.joinpath(
+        "test_outputs/registration/regression_bidi_output.tif")))
+    assert reg_outputs["bidiphase"] == -3
+    assert registered.shape == expected.shape
+    n_diff = int((registered != expected).sum())
+    assert n_diff == 0, f"{n_diff}/{expected.size} pixels differ from the reference"
 
 
 #def test_register_binary_rigid_registration_only(test_settings):

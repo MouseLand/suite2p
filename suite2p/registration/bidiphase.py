@@ -2,6 +2,7 @@
 Copyright © 2023 Howard Hughes Medical Institute, Authored by Carsen Stringer and Marius Pachitariu.
 """
 import numpy as np
+import torch
 from numpy import fft
 
 
@@ -41,7 +42,7 @@ def compute(frames: np.ndarray) -> int:
     return bidiphase
 
 
-def shift(frames: np.ndarray, bidiphase: int) -> None:
+def shift(frames, bidiphase: int):
     """
     Shift odd scan lines by the bidirectional phase offset.
 
@@ -50,18 +51,25 @@ def shift(frames: np.ndarray, bidiphase: int) -> None:
 
     Parameters
     ----------
-    frames : np.ndarray
-        Frames of shape (n_frames, Ly, Lx). Modified in-place.
+    frames : np.ndarray or torch.Tensor
+        Frames of shape (n_frames, Ly, Lx). A numpy array is modified in-place;
+        a torch tensor is not modified (a shifted copy is returned), because an
+        in-place assignment between overlapping slices is not safe on the GPU.
     bidiphase : int
         Bidirectional phase offset in pixels.
 
     Returns
     -------
-    frames : np.ndarray
-        The input frames with odd lines shifted.
+    frames : np.ndarray or torch.Tensor
+        The frames with odd lines shifted.
     """
+    if bidiphase == 0:
+        return frames
+    src = frames
+    if isinstance(frames, torch.Tensor):
+        frames = frames.clone()
     if bidiphase > 0:
-        frames[:, 1::2, bidiphase:] = frames[:, 1::2, :-bidiphase]
-    elif bidiphase < 0:
-        frames[:, 1::2, :bidiphase] = frames[:, 1::2, -bidiphase:]
+        frames[:, 1::2, bidiphase:] = src[:, 1::2, :-bidiphase]
+    else:
+        frames[:, 1::2, :bidiphase] = src[:, 1::2, -bidiphase:]
     return frames

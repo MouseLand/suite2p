@@ -18,40 +18,58 @@ from scipy.stats import mode
 
 from . import utils
 
+from numba import njit, prange
+
+@njit(parallel=True, cache=True)
+def _downsample_kernel(mov, out, taper_edge):
+    n_frames, Ly, Lx = mov.shape
+    Lyd, Lxd = out.shape[1], out.shape[2]
+    two = np.float32(2.0)
+    for t in prange(n_frames):
+        for i in range(Lyd):
+            y0 = 2 * i
+            ypair = y0 + 1 < Ly
+            for j in range(Lxd):
+                x0 = 2 * j
+                # bin along Y for column x0
+                if ypair:
+                    c0 = (mov[t, y0, x0] + mov[t, y0 + 1, x0]) / two
+                else:
+                    c0 = mov[t, y0, x0] / two if taper_edge else mov[t, y0, x0]
+                if x0 + 1 < Lx:
+                    if ypair:
+                        c1 = (mov[t, y0, x0 + 1] + mov[t, y0 + 1, x0 + 1]) / two
+                    else:
+                        c1 = mov[t, y0, x0 + 1] / two if taper_edge else mov[t, y0, x0 + 1]
+                    out[t, i, j] = (c0 + c1) / two      # bin along X
+                else:
+                    out[t, i, j] = c0 / two if taper_edge else c0
+
 def downsample(mov, taper_edge=True):
     """
-    Downsample a movie by 2x in both spatial dimensions.
+        Downsample a movie by 2x in both spatial dimensions using numba for acceleration!
+    
+        Averages adjacent pixels along Y then X. If a dimension has odd size,
+        the last pixel is halved when ``taper_edge`` is True.
 
-    Averages adjacent pixels along Y then X. If a dimension has odd size,
-    the last pixel is halved when ``taper_edge`` is True.
-
-    Parameters
-    ----------
-    mov : numpy.ndarray
-        Movie of shape (n_frames, Ly, Lx).
-    taper_edge : bool, optional (default True)
-        If True, halve the edge pixel when the dimension is odd.
-
-    Returns
-    -------
-    mov2 : numpy.ndarray
-        Downsampled movie of shape (n_frames, ceil(Ly/2), ceil(Lx/2)).
-    """
+        (from claude)
+        
+        Parameters
+        ----------
+        mov : numpy.ndarray
+            Movie of shape (n_frames, Ly, Lx).
+        taper_edge : bool, optional (default True)
+            If True, halve the edge pixel when the dimension is odd.
+    
+        Returns
+        -------
+        mov2 : numpy.ndarray
+            Downsampled movie of shape (n_frames, ceil(Ly/2), ceil(Lx/2)).
+    """    
     n_frames, Ly, Lx = mov.shape
-
-    # bin along Y
-    movd = np.zeros((n_frames, int(np.ceil(Ly / 2)), Lx), "float32")
-    movd[:, :Ly // 2, :] = np.mean([mov[:, 0:-1:2, :], mov[:, 1::2, :]], axis=0)
-    if Ly % 2 == 1:
-        movd[:, -1, :] = mov[:, -1, :] / 2 if taper_edge else mov[:, -1, :]
-
-    # bin along X
-    mov2 = np.zeros((n_frames, int(np.ceil(Ly / 2)), int(np.ceil(Lx / 2))), "float32")
-    mov2[:, :, :Lx // 2] = np.mean([movd[:, :, 0:-1:2], movd[:, :, 1::2]], axis=0)
-    if Lx % 2 == 1:
-        mov2[:, :, -1] = movd[:, :, -1] / 2 if taper_edge else movd[:, :, -1]
-
-    return mov2
+    out = np.empty((n_frames, (Ly + 1) // 2, (Lx + 1) // 2), np.float32)
+    _downsample_kernel(np.ascontiguousarray(mov, dtype=np.float32), out, taper_edge)
+    return out
 
 
 def threshold_reduce(mov, intensity_threshold):
@@ -86,6 +104,8 @@ def neuropil_subtraction(mov, filter_size):
     """
     Subtract a spatially low-pass filtered version of the movie to remove neuropil.
 
+    NOW IN PLACE!
+
     Parameters
     ----------
     mov : numpy.ndarray
@@ -100,14 +120,13 @@ def neuropil_subtraction(mov, filter_size):
     """
     nbinned, Ly, Lx = mov.shape
     c1 = uniform_filter(np.ones((Ly, Lx)), size=filter_size, mode="constant")
-    movt = np.zeros_like(mov)
-    for frame, framet in zip(mov, movt):
-        framet[:] = frame - (uniform_filter(frame, size=filter_size, mode="constant") /
-                             c1)
-    return movt
+    # movt = np.zeros_like(mov)
+    for i in range(nbinned):
+        mov[i] -= (uniform_filter(mov[i], size=filter_size, mode="constant") / c1)
+    return mov
 
 
-def square_convolution_2d(mov, filter_size):
+def square_convolution_2d(mov, filter_size, in_place=False):
     """
     Convolve each frame with a square uniform kernel.
 
@@ -117,13 +136,18 @@ def square_convolution_2d(mov, filter_size):
         Movie of shape (nbinned, Ly, Lx).
     filter_size : int
         Width of the square uniform kernel in pixels.
-
+    in_place : bool, optional
+        If True, the convolution is performed in-place on `mov`. Default is False.
+        
     Returns
     -------
     movt : numpy.ndarray
-        Convolved movie of shape (nbinned, Ly, Lx), dtype float32.
+        Convolved movie of shape (nbinned, Ly, Lx), dtype float32. If `in_place` is True, this is the same as the input `mov`.
     """
-    movt = np.zeros_like(mov, dtype=np.float32)
+    if in_place:
+        movt = mov
+    else:
+        movt = np.zeros_like(mov, dtype=np.float32)
     for frame, framet in zip(mov, movt):
         framet[:] = filter_size * uniform_filter(frame, size=filter_size,
                                                  mode="constant")
@@ -503,6 +527,8 @@ def sparsery(mov, sdmov, highpass_neuropil,
     the ROI, and subtracts the detected signal from the residual movie, then 
     extracts the highest peak from the residual and continues.
 
+    FYI mov IS CHANGED IN PLACE to reduce memory usage!
+
     Parameters
     ----------
     mov : numpy.ndarray
@@ -533,25 +559,26 @@ def sparsery(mov, sdmov, highpass_neuropil,
         "xpix", "lam", "med", and "footprint".
     """
 
-    mov = neuropil_subtraction(
-        mov=mov / sdmov,
-        filter_size=highpass_neuropil)  # subtract low-pass filtered movie
+    mov /= sdmov
+    mov = neuropil_subtraction(mov=mov, filter_size=highpass_neuropil)  # subtract low-pass filtered movie
 
     _, Lyc, Lxc = mov.shape
     LL = np.meshgrid(np.arange(Lxc), np.arange(Lyc))
     gxy = [np.array(LL).astype("float32")]
-    dmov = mov
     movu = []
 
     # downsample movie at various spatial scales
+    dmov = mov
     Lyp, Lxp = np.zeros(5, "int32"), np.zeros(5, "int32")  # downsampled sizes
     for j in range(5):
-        movu0 = square_convolution_2d(dmov, 3)
-        dmov = 2 * downsample(dmov)
+        ds = downsample(dmov)
+        ds *= 2
+        movu0 = square_convolution_2d(dmov, 3, in_place=(j > 0))
+        movu.append(movu0)
+        dmov = ds
         gxy0 = downsample(gxy[j], False)
         gxy.append(gxy0)
         _, Lyp[j], Lxp[j] = movu0.shape
-        movu.append(movu0)
 
     # spline over scales
     I = np.zeros((len(gxy), gxy[0].shape[1], gxy[0].shape[2]))

@@ -12,6 +12,7 @@ import torch
 from suite2p import registration, io #import register_binary
 from suite2p.registration import bidiphase
 from suite2p.registration import register
+import utils
 
 
 def prepare_for_registration(op, input_file_name, dimensions):
@@ -97,44 +98,23 @@ def check_registration_output(op, dimensions, input_path, reg_output_path_list, 
     return reg_settings
 
 
-def run_registration(input_path, tmp_path, reg_settings, device):
-    """
-    Writes the input tiff (halved to fit int16) to a binary file, registers it in place
-    with registration_wrapper and returns the registered frames and registration outputs.
-    """
-    data = (imread(str(input_path)) // 2).astype(np.int16)
-    n_frames, Ly, Lx = data.shape
-    reg_file = str(Path(tmp_path).joinpath("data.bin"))
-    with io.BinaryFile(Ly=Ly, Lx=Lx, filename=reg_file, n_frames=n_frames, write=True) as f_reg:
-        f_reg[:] = data
-        reg_outputs = register.registration_wrapper(f_reg, settings=reg_settings,
-                                                    device=torch.device(device))
-        registered = np.array(f_reg[:])
-    return registered, reg_outputs
-
-
 def test_register_binary_do_bidi_output(test_settings, tmp_path):
     """
     Checks registration of `bidi_shift_input.tif` with bidiphase estimation and
-    correction turned on: the known offset (-3 px) is estimated, the registered
-    movie has no remaining offset between odd and even lines, and it matches the
-    reference output. The reference was made with an older version of the
-    registration code, so it is compared through the mean image rather than
-    pixel by pixel.
+    correction turned on (rigid registration only): the known offset (-3 px) is
+    estimated and the registered movie matches the reference output pixel for pixel.
     """
     db, settings = test_settings
-    reg_settings = copy.deepcopy(settings["registration"])
-    reg_settings["do_bidiphase"] = True
-    registered, reg_outputs = run_registration(
+    reg_settings = utils.RegistrationTestUtils.initialize_settings_bidi(settings)
+    registered, reg_outputs = utils.RegistrationTestUtils.run_registration(
         db["data_path"][0].joinpath("registration/bidi_shift_input.tif"),
         tmp_path, reg_settings, settings["torch_device"])
     expected = imread(str(Path(db["data_path"][0]).parent.joinpath(
         "test_outputs/registration/regression_bidi_output.tif")))
     assert reg_outputs["bidiphase"] == -3
-    assert bidiphase.compute(registered[::5].astype(np.float32)) == 0
     assert registered.shape == expected.shape
-    r = np.corrcoef(registered.mean(axis=0).ravel(), expected.mean(axis=0).ravel())[0, 1]
-    assert r > 0.995, f"mean image correlation with reference: {r:.4f}"
+    n_diff = int((registered != expected).sum())
+    assert n_diff == 0, f"{n_diff}/{expected.size} pixels differ from the reference"
 
 
 #def test_register_binary_rigid_registration_only(test_settings):

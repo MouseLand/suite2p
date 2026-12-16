@@ -9,6 +9,8 @@ from suite2p.parameters import default_settings, convert_settings_orig
 
 import numpy as np
 import json
+import copy
+import torch
 
 
 def get_list_of_data(outputs_to_check, output_dir) -> Iterator[np.ndarray]:
@@ -235,3 +237,35 @@ class ExtractionTestUtils:
             curr_op['settings_path'] = plane_dir.joinpath('settings.npy')
             settings.append(curr_op)
         return settings
+
+
+class RegistrationTestUtils:
+    """
+    Utility functions specific to test_registration_pipeline.py. Also used by
+    scripts/generate_test_data.py so that the test and its reference use the same settings.
+    """
+    @staticmethod
+    def initialize_settings_bidi(settings):
+        """Registration settings for the bidiphase test: bidiphase estimated and
+        corrected, rigid registration only (identical on CPU and GPU, unlike nonrigid)."""
+        reg_settings = copy.deepcopy(settings["registration"])
+        reg_settings["do_bidiphase"] = True
+        reg_settings["nonrigid"] = False
+        return reg_settings
+
+    @staticmethod
+    def run_registration(input_path, tmp_path, reg_settings, device):
+        """
+        Writes the input tiff (halved to fit int16) to a binary file, registers it in place
+        with registration_wrapper and returns the registered frames and registration outputs.
+        """
+        from suite2p.registration import registration_wrapper
+        data = (imread(str(input_path)) // 2).astype(np.int16)
+        n_frames, Ly, Lx = data.shape
+        reg_file = str(Path(tmp_path).joinpath("data.bin"))
+        with BinaryFile(Ly=Ly, Lx=Lx, filename=reg_file, n_frames=n_frames, write=True) as f_reg:
+            f_reg[:] = data
+            reg_outputs = registration_wrapper(f_reg, settings=reg_settings,
+                                               device=torch.device(device))
+            registered = np.array(f_reg[:])
+        return registered, reg_outputs

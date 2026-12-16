@@ -177,11 +177,18 @@ def compute_reference(frames, settings=default_settings(), device=torch.device("
         maskMul, maskOffset, cfRefImg = compute_filters_and_norm(refImg, False, settings["smooth_sigma"],
                                            settings["spatial_taper"], block_size=None, device=device)[:3]
 
+        # shifts and correlations of all frames, kept on the device
+        cmax_all = torch.zeros(fr_reg.shape[0], dtype=torch.float32, device=device)
+        ymax_all = torch.zeros(fr_reg.shape[0], dtype=torch.int, device=device)
+        xmax_all = torch.zeros(fr_reg.shape[0], dtype=torch.int, device=device)
         for k in range(0, fr_reg.shape[0], batch_size):
             fr_reg_batch = fr_reg[k:min(k + batch_size, fr_reg.shape[0])].to(device)
             ymax, xmax, cmax = rigid.phasecorr(fr_reg_batch, cfRefImg, maskMul, maskOffset,
                 maxregshift=settings["maxregshift"],
                 smooth_sigma_time=settings["smooth_sigma_time"])[:3]
+            cmax_all[k:min(k + batch_size, fr_reg.shape[0])] = cmax.float()
+            ymax_all[k:min(k + batch_size, fr_reg.shape[0])] = ymax
+            xmax_all[k:min(k + batch_size, fr_reg.shape[0])] = xmax
             
             # shift frames to reference
             fr_reg_batch = torch.stack([torch.roll(frame, shifts=(-dy, -dx), dims=(0, 1))
@@ -190,15 +197,15 @@ def compute_reference(frames, settings=default_settings(), device=torch.device("
 
         # frames to average for new reference
         nmax = max(2, int(frames.shape[0] * (1. + iter) / (2 * niter)))
-        isort = torch.argsort(-cmax)[:nmax].cpu()
-        refImg = fr_reg[isort].double().mean(dim=0)
+        isort = torch.argsort(-cmax_all)[:nmax]
+        refImg = fr_reg[isort.cpu()].double().mean(dim=0)
         
         # recenter reference image
         if device.type == 'mps':
             # MPS backend currently can not support float64
-            dy, dx = -torch.round(ymax[isort].to(torch.float32).mean()).int(), -torch.round(xmax[isort].to(torch.float32).mean()).int()
+            dy, dx = -torch.round(ymax_all[isort].to(torch.float32).mean()).int(), -torch.round(xmax_all[isort].to(torch.float32).mean()).int()
         else:
-            dy, dx = -torch.round(ymax[isort].double().mean()).int(), -torch.round(xmax[isort].double().mean()).int()
+            dy, dx = -torch.round(ymax_all[isort].double().mean()).int(), -torch.round(xmax_all[isort].double().mean()).int()
         refImg = torch.roll(refImg, shifts=(-dy, -dx), dims=(0, 1))
         refImg = refImg.numpy().astype("int16")
         

@@ -3,6 +3,7 @@ from scipy.stats import wilcoxon, ttest_rel
 import os 
 from matplotlib.patches import Ellipse, Rectangle, ConnectionPatch, FancyBboxPatch
 from matplotlib.lines import Line2D
+import matplotlib.patheffects as path_effects
 from scipy.stats import zscore, mannwhitneyu
 import cv2
 import fastremap 
@@ -188,6 +189,10 @@ def pipeline_fig(gui_img, planes_img, raw_ex, reg_ex, max_proj, stat, iscell0, i
     ax.spines['top'].set_visible(True)
     ax.set_xticks([])
     ax.set_yticks([])
+    ax.plot([dx-60, dx-10], [15, 15], color='k', lw=3)
+    ax.text(dx-40, 45, '100 μm', color='k', ha='center', va='bottom', 
+            fontweight='bold', fontsize='small',
+            path_effects=[path_effects.withStroke(linewidth=1, foreground="white")])
     pos1 = ax.get_position().bounds
     ax0.set_position([pos[0], pos1[1], pos[2], pos[3]])
     pos0 = ax0.get_position().bounds
@@ -319,10 +324,15 @@ def suppfig_planes(max_proj_all, masks_all, Xemb, corr_starts, corr_ends, istims
         #ax.set_xlim(xlim)
         ax.axis('off')
         ax.set_title(f'plane {i+1}')
+        dx = max_proj_all[i].shape[1]
         if i==0:
             transl = mtransforms.ScaledTranslation(-25/72, 0/72, fig.dpi_scale_trans)
             il = plot_label(ltr, il, ax, transl)      
-                
+            ax.plot([dx-260, dx-10], [15, 15], color='w', lw=2)
+            ax.text(dx-40, 85, '500 μm', color='w', ha='right', va='bottom', 
+            fontweight='bold', fontsize='small',
+            path_effects=[path_effects.withStroke(linewidth=1, foreground="k")])
+    
 
     Ly, Lx = max_proj_all[0].shape
     rgb = np.zeros((Ly, Lx, 3))
@@ -345,6 +355,10 @@ def suppfig_planes(max_proj_all, masks_all, Xemb, corr_starts, corr_ends, istims
     ax.axis('off')
     ax.text(0.2, 1.05, f'plane {iplane+1}', color='m', transform=ax.transAxes, va='center')
     ax.text(0.6, 1.05, f'plane {iplane+2}', color='c', transform=ax.transAxes, va='center')
+    dx = xlim[1] - xlim[0]
+    ax.plot([dx-15, dx-5], [3, 3], color='w', lw=2)
+    ax.text(dx-2, 10, '20 μm', color='w', ha='right', va='bottom', 
+            fontweight='bold', fontsize='small')
     transl = mtransforms.ScaledTranslation(-25/72, 0/72, fig.dpi_scale_trans)
     il = plot_label(ltr, il, ax, transl)      
             
@@ -381,7 +395,7 @@ def suppfig_planes(max_proj_all, masks_all, Xemb, corr_starts, corr_ends, istims
     ax.set_yticks([0, 0.5, 1])
     ax.set_xlabel('Tuning correlation (odd vs even trials)',
                   labelpad=50)
-    ax.set_ylabel('Tuning correlation across planes\n(within 10$\mu$m)',
+    ax.set_ylabel('Tuning correlation across planes\n(within 10 μm)',
                   labelpad=25)
     transl = mtransforms.ScaledTranslation(-60/72, -10/72, fig.dpi_scale_trans)
     il = plot_label(ltr, il, ax, transl)      
@@ -453,6 +467,7 @@ def detection_fig(ylim, xlim, mov, mov_filt, pred,v_map, ypix_all, xpix_all, lam
         ax.imshow(img, vmin=0 if j==0 else -3, vmax=1 if j==0 else 3, cmap="gray" if j==0 else "RdBu_r")
         ax.axis("off")
         ax.set_title(["bin frames in time", 'high-pass filter in\nspace and time'][j], fontsize="medium")
+        add_scale_bar(ax, 50, "50 μm" if j==0 else "", color="w" if j==0 else "k")
         if j==0:
             ax.text(0, 1.17, "preprocess for detection", fontsize="large", 
                 fontstyle="italic", transform=ax.transAxes)
@@ -477,6 +492,7 @@ def detection_fig(ylim, xlim, mov, mov_filt, pred,v_map, ypix_all, xpix_all, lam
         ax.set_xticks([])
         ax.set_yticks([])
         ax.set_title(f'template {3 * 2**(j)}x{3 * 2**(j)}', fontsize='medium')
+        add_scale_bar(ax, 50, "", color="k")
         if j==0:
             ax.text(0, 1.15, 'variance explained of initialization templates', 
                 fontsize='large', fontstyle='italic', transform=ax.transAxes)
@@ -486,24 +502,7 @@ def detection_fig(ylim, xlim, mov, mov_filt, pred,v_map, ypix_all, xpix_all, lam
             cax = ax.inset_axes([0.45, -0.1, 0.5, 0.05])
             cb = plt.colorbar(im, cax=cax, orientation='horizontal')    
             cb.ax.set_xlim([0, vmax])
-
-    # ax = plt.subplot(grid[1, 0])
-    # pos = ax.get_position().bounds
-    # ax.set_position([pos[0]+0.1*pos[2], pos[1]+0.1*pos[3], pos[2]*0.82, pos[3]*0.82])
-    # med = [np.median(ypix_all[iex][0]).astype(int), np.median(xpix_all[iex][0]).astype(int)]
-    # mask = np.zeros((ly, ly), 'float32')
-    # mask[ypix_all[iex][0].copy() - med[0] + ly//2, 
-    #             xpix_all[iex][0].copy() - med[1] + ly//2] = lam_all[iex][0].copy()
-    # ax.imshow(mask, cmap='seismic', vmin=-mask.max(), vmax=mask.max())
-    # ax.spines['top'].set_visible(True)
-    # ax.spines['right'].set_visible(True)
-    # ax.set_xticks([])
-    # ax.set_yticks([])
-    # transl = mtransforms.ScaledTranslation(-20/72, 21/72, fig.dpi_scale_trans)
-    # il = plot_label(ltr, il, ax, transl)        
-    # ax.text(0, 1.1, 'initialization\ntemplate', 
-    #             fontsize='large', fontstyle='italic', transform=ax.transAxes)
-            
+        
     iex = 0
     ly = 40
     ax = plt.subplot(grid[1, 0:2])
@@ -544,10 +543,12 @@ def detection_fig(ylim, xlim, mov, mov_filt, pred,v_map, ypix_all, xpix_all, lam
             ax.set_yticks([])
             
             if i==0 and j==0:
-                transl = mtransforms.ScaledTranslation(-20/72, 5/72, fig.dpi_scale_trans)
+                transl = mtransforms.ScaledTranslation(-20/72, 12/72, fig.dpi_scale_trans)
                 il = plot_label(ltr, il, ax, transl)        
-                ax.text(0, 1.18, 'ROI refinement (4 examples)', 
+                ax.text(0, 1.4, 'ROI refinement (4 examples)', 
                             fontsize='large', fontstyle='italic', transform=ax.transAxes) 
+                ax.text(0.5, 1.08, f'{ly} μm', transform=ax.transAxes, ha='center')
+                ax.text(-0.3, 0.5, f'{ly} μm', transform=ax.transAxes, va='center', rotation=90)
 
     ax = plt.subplot(grid[1, -2])
     pos = ax.get_position().bounds
@@ -639,6 +640,8 @@ def detection_fig(ylim, xlim, mov, mov_filt, pred,v_map, ypix_all, xpix_all, lam
         ax.set_xticks([])
         ax.set_yticks([])
         ax.set_title(f'template {3 * 2**(j)}x{3 * 2**(j)}', fontsize='medium')
+        if j<3:
+            add_scale_bar(ax, 50, "", color="k")
         if j==0:
             ax.text(0, 1.15, 'detected ROIs, by initial template size', 
                 fontsize='large', fontstyle='italic', transform=ax.transAxes)
@@ -666,6 +669,7 @@ def suppfig_pred(ylim, xlim, mov_filt, pred):
         ax.axis('off')
         fstr = 'frame = ' if i==0 else ''
         ax.text(1, -0.1, f'{fstr}{iex*50}', transform=ax.transAxes, ha='right')
+        add_scale_bar(ax, 50, "50 μm" if i==0 else "", color="k")
         if i==0:
             ax.set_title('high-pass filtered and binned movie', fontstyle='italic', loc='left')
             il = plot_label(ltr, il, ax, transl)
@@ -682,6 +686,7 @@ def suppfig_pred(ylim, xlim, mov_filt, pred):
                   vmin=-vmax, vmax=vmax, cmap='RdBu_r')
         ax.axis('off')
         ax.text(1, -0.1, f'{fstr}{iex*50}', transform=ax.transAxes, ha='right')
+        add_scale_bar(ax, 50, "", color="k")
         if i==0:
             ax.set_title('prediction from Sparsery', fontstyle='italic', loc='left')
             il = plot_label(ltr, il, ax, transl)
@@ -731,6 +736,7 @@ def detectmetrics_fig(max_proj, cp_outlines, dF_gt, igood_gt,
     for outline in cp_outlines:
         ax.plot(outline[:, 0], outline[:, 1], color='y', lw=0.5, alpha=0.5, ls='-')
     ax.set_title('cellpose masks')
+    add_scale_bar(ax, 100, "100 μm", color="w", stroke=2)
 
     # ax.annotate("", xy=(1.58, 0.5), xytext=(1.05, 0.5), 
     #             xycoords=ax.transAxes, annotation_clip=False, 
@@ -748,9 +754,12 @@ def detectmetrics_fig(max_proj, cp_outlines, dF_gt, igood_gt,
     ax.axis('off')
     ax.set_ylim([-.1, len(iexs)*0.9 + 0.1])
     ax.set_title('activity traces')
+    ax.plot([0, 6.76*30], -0.1*np.ones(2), lw=2, color='k')
+    ax.text(0, -0.15, '30 sec.', fontsize='small', ha='left', va='top')
 
     iex = [10, 30, 50, 70, 90][::-1]
     ly, lx = neu_ex.shape[1:]
+    print(ly, lx)
     by = 25
     n = 5
     img = np.nan * np.ones((by*(n-1) + ly, by*(n-1) + lx), "float32")
@@ -764,6 +773,7 @@ def detectmetrics_fig(max_proj, cp_outlines, dF_gt, igood_gt,
     ax.imshow(img, vmin=0, vmax=800, cmap='gray')
     ax.axis('off')
     ax.set_title('simulated\ndendrites/axons')
+    add_scale_bar(ax, 50, "", color="w")
     #ax.text(0.25, 1.2, '(using activity from other planes)', fontsize='large',
     #        transform=ax.transAxes)
     ax.text(-0.14, 0.5, "+", transform=ax.transAxes, ha="center", fontsize='xx-large')
@@ -779,6 +789,7 @@ def detectmetrics_fig(max_proj, cp_outlines, dF_gt, igood_gt,
     ax.imshow(img, vmin=0, vmax=1200, cmap='gray')
     ax.set_title('simulated\nneuropil')
     ax.axis('off')
+    add_scale_bar(ax, 50, "", color="w")
 
     ax.annotate("", xy=(1.44, 0.5), xytext=(1.02, 0.5), 
                 xycoords=ax.transAxes, annotation_clip=False, 
@@ -793,6 +804,7 @@ def detectmetrics_fig(max_proj, cp_outlines, dF_gt, igood_gt,
     ax.imshow(img, vmin=0, vmax=1500, cmap='gray')
     ax.set_title('simulated recording')
     ax.axis('off')
+    add_scale_bar(ax, 50, "", color="w")
 
 
     ax = plt.subplot(grid[1, :2])
@@ -920,6 +932,19 @@ def detectmetrics_fig(max_proj, cp_outlines, dF_gt, igood_gt,
     return fig
 
 
+def add_scale_bar(ax, length_px=50, label='50 μm', color='w', stroke=1):
+    x0, x1 = ax.get_xlim()
+    width = max(abs(x1 - x0), 1e-6)
+    frac = min(length_px / width, 0.85)
+    x_start = 0.06
+    x_end = min(0.94, x_start + frac)
+    y = 0.06
+    ax.plot([x_start, x_end], [y, y], transform=ax.transAxes, color=color, lw=2+stroke, zorder=30)
+    ax.text((x_start), y + 0.03, label, transform=ax.transAxes,
+            color=color, ha='left', va='bottom', fontweight='bold', fontsize='small', zorder=30,
+            path_effects=None if color=='k' else [path_effects.withStroke(linewidth=stroke, foreground='k')])
+
+
 def registration_fig(frand, freg, refImg, cc_ex, yoff, xoff, yblock, xblock, nblocks,
                      cc_nr_ex, cc_up_ex, yxup, u, v, tPC, regPC, regDX):
     
@@ -928,14 +953,14 @@ def registration_fig(frand, freg, refImg, cc_ex, yoff, xoff, yblock, xblock, nbl
     grid = plt.GridSpec(3, 7, wspace=0.25, hspace=0.45, figure=fig, 
                             bottom=0.04, top=0.93, left=0.02, right=0.98)
 
-    il = 0 
+    il = 0
+
     grid1 = matplotlib.gridspec.GridSpecFromSubplotSpec(1, 6, subplot_spec=grid[0, :],
                                                                 wspace=0.4, hspace=0.)
     Ly, Lx = frand.shape[1:]
     ly = Ly - 20
     lx = Lx - 20
     by = 75
-    #iex = np.arange(0, len(frand), 10)
     iex = [0, 15, 28, 30]
     n = len(iex)
     img = 3 * np.ones((by*(n-1) + ly, by*(n-1) + lx), "float32")
@@ -947,6 +972,7 @@ def registration_fig(frand, freg, refImg, cc_ex, yoff, xoff, yblock, xblock, nbl
         
     ax = plt.subplot(grid1[0,0])
     ax.imshow(img, vmin=0, vmax=1, cmap="gray")
+    add_scale_bar(ax, 50, '50 μm')
     ax.axis("off")
     ax.set_title("random frames", fontsize="medium")
     ax.text(0, 1.18, "compute reference", fontsize="large", 
@@ -967,6 +993,7 @@ def registration_fig(frand, freg, refImg, cc_ex, yoff, xoff, yblock, xblock, nbl
     ref_img = (ref_img.astype("float32") - fmin) / (fmax - fmin)
     ref_img = np.clip(ref_img, 0, 1)
     ax.imshow(ref_img[10:-10, 10:-10], cmap="gray")
+    add_scale_bar(ax, 50, '')
     ax.set_title("reference image", fontsize="medium")
     ax.axis("off")
     
@@ -977,11 +1004,9 @@ def registration_fig(frand, freg, refImg, cc_ex, yoff, xoff, yblock, xblock, nbl
     import torch
     ref_img_w = torch.real(torch.fft.ifft2(ref_smooth_fft(torch.from_numpy(ref_img), smooth_sigma=0.85))).numpy()
     ref_img_w = ref_img_w[::-1][:,::-1]
-    # ref_img_w = np.fft.fft2(ref_img)
-    # ref_img_w /= np.abs(ref_img_w)
-    # ref_img_w = np.real(np.fft.ifft2(ref_img_w))
     vmax = 1e-3
     ax.imshow(ref_img_w, cmap="gray", vmin=-vmax, vmax=vmax)
+    add_scale_bar(ax, 50, '')
     ax.set_title("reference", fontsize="medium")
     ax.axis("off")
     ax.annotate("$\\circ$", xy=(1.62, 0.5), fontsize=30, xytext=(1.13, 0.5), 
@@ -1000,6 +1025,7 @@ def registration_fig(frand, freg, refImg, cc_ex, yoff, xoff, yblock, xblock, nbl
     
     vmax = 1e-4
     ax.imshow(frand_w, cmap="gray", vmin=-vmax, vmax=vmax)
+    add_scale_bar(ax, 50, '')
     ax.set_title("example frame", fontsize="medium")
     ax.text(0.5, -0.1, "(whitened)", transform=ax.transAxes, ha ="center")
     ax.axis("off")
@@ -1019,7 +1045,7 @@ def registration_fig(frand, freg, refImg, cc_ex, yoff, xoff, yblock, xblock, nbl
     cax = ax.inset_axes([1.05, 0.75, 0.05, 0.25])
     cb = plt.colorbar(im, cax=cax)
     ax.plot([0, 20], -5*np.ones(2), "k")
-    ax.text(10, -8, "20 px", ha="center", va="top")
+    ax.text(0, -8, "20 μm", ha="left", va="top")
     ax.invert_yaxis()
 
     tmin = 12000
@@ -1080,8 +1106,6 @@ def registration_fig(frand, freg, refImg, cc_ex, yoff, xoff, yblock, xblock, nbl
             ax.set_position([pos[0]-k*0.005, pos[1], pos[3]*1.2, pos[3]*1.2])
             ax.imshow(cc_nr_ex[nblocks[1]*j + k], cmap="magma")
             ym, xm = np.unravel_index(cc_nr_ex[nblocks[1]*j + k].argmax(), (cy, cx))
-            #ax.add_patch(Rectangle((-2, -2), cy+2, cx+2,
-            #        facecolor="none", edgecolor=bcols[nblocks[1]*j+k], lw=1.5))
             ax.set_ylim([-3, cy+3])
             ax.set_xlim([-3, cx+3])
             ax.invert_yaxis()
@@ -1122,7 +1146,7 @@ def registration_fig(frand, freg, refImg, cc_ex, yoff, xoff, yblock, xblock, nbl
     ax = plt.subplot(grid2[0])
     ax.imshow(cc_nr_ex[nblocks[1]*j + k], cmap="magma")
     ym, xm = np.unravel_index(cc_nr_ex[nblocks[1]*j + k].argmax(), (cy, cx))
-    ucol = [0.3,0.8,0.3]#"r" #0.75*np.ones(3)
+    ucol = [0.3,0.8,0.3]
     print(ym, xm)
     zy = (cy//2 - ym)*10
     zx = (cy//2 - xm)*10
@@ -1131,6 +1155,12 @@ def registration_fig(frand, freg, refImg, cc_ex, yoff, xoff, yblock, xblock, nbl
     ax.axis("off")
     ax.set_title("kriging upsampling\nfor subpixel shifts", y=1.1, x=1, loc="center", 
                     fontsize="medium")
+    axin = ax.inset_axes([0, -0.1, 1, 0.08])
+    axin.plot([0, 5], -5*np.ones(2), "k")
+    axin.set_xlim([0, cx])
+    axin.text(0, -5.5, "5 μm", ha="left", va="top")
+    axin.axis("off")
+    
 
     ax = plt.subplot(grid2[1])
     ax.imshow(cc_up_ex[nblocks[1]*j + k], cmap="magma")
@@ -1149,6 +1179,11 @@ def registration_fig(frand, freg, refImg, cc_ex, yoff, xoff, yblock, xblock, nbl
     ax.annotate("", xy=(1.8, 0.5), xytext=(1.1, 0.5), 
                 xycoords=ax.transAxes, annotation_clip=False, 
                 textcoords=ax.transAxes, arrowprops=dict(color="k", arrowstyle="->"))
+    axin = ax.inset_axes([0, -0.1, 1, 0.08])
+    axin.plot([0, 10], -5*np.ones(2), "k")
+    axin.set_xlim([-3, cx+3])
+    axin.text(0, -5.5, "1 μm", ha="left", va="top")
+    axin.axis("off")
 
     js, ks = np.meshgrid(np.arange(nblocks[0]), np.arange(nblocks[1]), indexing="ij")
     js = js.flatten() 
@@ -1157,7 +1192,6 @@ def registration_fig(frand, freg, refImg, cc_ex, yoff, xoff, yblock, xblock, nbl
     xs = [(xb[1]-xb[0])/2 + xb[0] for xb in xblock]
     ax = plt.subplot(grid1[0, 3])
     ax.imshow(np.ones((Ly, Lx)), cmap="gray", vmin=0, vmax=1)
-    # bcols[nblocks[1]*js+ks]
     ax.quiver(xs, ys, v, -u, color="k", width=0.02, headaxislength=2,
             scale=8, headlength=2)
     ax.set_ylim(ylim)
@@ -1171,8 +1205,8 @@ def registration_fig(frand, freg, refImg, cc_ex, yoff, xoff, yblock, xblock, nbl
     ax.text(1.28, 0.6, "bilinear\ninterpolation", transform=ax.transAxes, ha="center")
 
     iqy, iqx = 25, 40
-    lymax = Ly #int(Ly*6/14)
-    lxmax = Lx #int(Lx*5/8)
+    lymax = Ly
+    lxmax = Lx
     print(lymax, lxmax)
     js, ks = np.meshgrid(np.arange(0, lymax, iqy), np.arange(0, lxmax, iqx), indexing="ij")
     vs = yxup[1][:lymax:iqy, :lxmax:iqx].flatten()
@@ -1180,10 +1214,8 @@ def registration_fig(frand, freg, refImg, cc_ex, yoff, xoff, yblock, xblock, nbl
     js = js.flatten()
     ks = ks.flatten()
     ax = plt.subplot(grid1[0, 4])
-    # bcols = plt.get_cmap("rainbow")(np.linspace(0.1, 1, len(js)))
     ax.imshow(np.ones((Ly, Lx)), cmap="gray", vmin=0, vmax=1)
     ax.quiver(ks, js, vs, -us, color="k", width=0.01, headaxislength=1, headlength=1)
-            #scale=10)
     ax.set_ylim(ylim)
     ax.set_xlim(xlim)
     ax.invert_yaxis()
@@ -1209,6 +1241,7 @@ def registration_fig(frand, freg, refImg, cc_ex, yoff, xoff, yblock, xblock, nbl
                 xycoords=ax.transAxes, annotation_clip=False, 
                 textcoords=ax.transAxes, arrowprops=dict(color="k", arrowstyle="->"))
     ax.text(1.24, 0.55, "PCA", transform=ax.transAxes, ha="center")
+    add_scale_bar(ax, 50, '50 μm')
     transl = mtransforms.ScaledTranslation(-30/72, 16/72, fig.dpi_scale_trans)
     il = plot_label(ltr, il, ax, transl)        
 
@@ -1236,15 +1269,16 @@ def registration_fig(frand, freg, refImg, cc_ex, yoff, xoff, yblock, xblock, nbl
     fmin, fmax = np.percentile(PC, 0.1), np.percentile(PC, 98)
     PC -= fmin 
     PC /= (fmax - fmin)
-    PC = PC[:, PC.shape[1]//2:, :-100]
+    PC = PC[:, -400:, -400:][:, 10:10+ly, 10:10+lx] #PC.shape[1]//2:, :-100]
     for j in range(2):
         ax = plt.subplot(grid2[0, j])
         pos = ax.get_position().bounds
         ax.set_position([pos[0]-0.01, *pos[1:]])
-        ax.imshow(PC[j], cmap="gray", vmin=0, vmax=1)
+        ax.imshow(PC[j], cmap="gray", vmin=0, vmax=0.8)
         ax.axis("off")
         ax.set_title(["mean of top frames", "mean of bottom frames"][j], 
                     fontsize="medium",color=["r", "b"][j], alpha=0.35)
+        add_scale_bar(ax, 50, '')
         if j==0:
             transl = mtransforms.ScaledTranslation(-20/72, 5/72, fig.dpi_scale_trans)
             il = plot_label(ltr, il, ax, transl)        
@@ -1254,6 +1288,7 @@ def registration_fig(frand, freg, refImg, cc_ex, yoff, xoff, yblock, xblock, nbl
     ax.set_position([pos[0]-0.01, *pos[1:]])
     vmax = 0.4
     ax.imshow(PC[0] - PC[1], cmap="RdBu_r", vmin=-vmax, vmax=vmax)
+    add_scale_bar(ax, 50, '', color='k')
     ax.axis("off")
     ax.set_title("difference", fontsize="medium")
 
@@ -1286,6 +1321,7 @@ def suppfig_initial_ref(frames_mean, cc, imax, refImg0, refImg):
     ax.imshow(frames_mean, cmap='gray', vmin=0, vmax=1300)
     ax.axis('off')
     ax.set_title('average of 400\n random frames')
+    add_scale_bar(ax, 50, '50 μm')
     il = plot_label(ltr, il, ax, transl)        
 
     transl = mtransforms.ScaledTranslation(-40/72, 16/72, fig.dpi_scale_trans)
@@ -1318,6 +1354,7 @@ def suppfig_initial_ref(frames_mean, cc, imax, refImg0, refImg):
                 xycoords=ax.transAxes, annotation_clip=False, textcoords=ax.transAxes, 
                 arrowprops=dict(color="k", arrowstyle="->"))
     ax.text(1.35, 0.55, "iteratively align\nrandom frames", transform=ax.transAxes, ha="center")
+    add_scale_bar(ax, 50, '')
 
     ax = plt.subplot(grid[0, 5])
     pos = ax.get_position().bounds
@@ -1325,13 +1362,15 @@ def suppfig_initial_ref(frames_mean, cc, imax, refImg0, refImg):
     ax.imshow(refImg, cmap='gray', vmin=refImg.min(), vmax=1300)
     ax.set_title('final reference image')
     ax.axis('off')
+    add_scale_bar(ax, 50, '')
 
     return fig
 
 
 def regmetrics_fig(fr0, fr_20, regPCs, regDXs, tPCs, timings, alg_names):
-    ylim = [450, 950]
-    xlim = [180, 470]
+    Ly, Lx = fr0.shape[1:]
+    ylim = [Ly-560, Ly-10]
+    xlim = [Lx-410, Lx-10]
 
     fr = fr0[:, ylim[0]:ylim[1], xlim[0]:xlim[1]].copy()
     fr_2 = fr_20[:, ylim[0]:ylim[1], xlim[0]:xlim[1]].copy()
@@ -1369,7 +1408,7 @@ def regmetrics_fig(fr0, fr_20, regPCs, regDXs, tPCs, timings, alg_names):
         ax = plt.subplot(grid1[0, k])
         ax.imshow(img[k], vmin=0, vmax=1, cmap="gray")
         ax.axis("off")
-        ax.text(0.75, 0.1, "x 2,000", transform=ax.transAxes, ha="left")
+        ax.text(0.75, 0.1, " x 2,000", transform=ax.transAxes, ha="left")
         ax.set_title(["motion-corrected in\nfunctional channel",
                     "shifts applied to\n anatomical channel"][k], fontsize="medium")
         if k==0:
@@ -1377,6 +1416,7 @@ def regmetrics_fig(fr0, fr_20, regPCs, regDXs, tPCs, timings, alg_names):
             il = plot_label(ltr, il, ax, transl)
             ax.text(-0.2, 1.25, "Benchmarking registration", transform=ax.transAxes, fontsize="large",
                 fontstyle="italic")
+        add_scale_bar(ax, 50, '50 μm' if k==0 else '')
         # ax.annotate("", xy=(1.43, 0.5), xytext=(1.05, 0.5), 
         #             xycoords=ax.transAxes, annotation_clip=False, 
         #             textcoords=ax.transAxes, arrowprops=dict(color="k", arrowstyle="->"))
@@ -1396,6 +1436,7 @@ def regmetrics_fig(fr0, fr_20, regPCs, regDXs, tPCs, timings, alg_names):
         ax.set_ylim(ylim); ax.set_xlim(xlim)
         ax.set_title(alg_names[k], color=acols[k], fontsize="medium")
         ax.axis("off")
+        add_scale_bar(ax, 50, '', color='k')
         if k==0:
             transl = mtransforms.ScaledTranslation(-30/72, 20/72, fig.dpi_scale_trans)
             il = plot_label(ltr, il, ax, transl)
@@ -1428,6 +1469,7 @@ def regmetrics_fig(fr0, fr_20, regPCs, regDXs, tPCs, timings, alg_names):
         ax.set_ylim(ylim); ax.set_xlim(xlim)
         ax.set_title(alg_names[k], color=acols[k], fontsize="medium")
         ax.axis("off")
+        add_scale_bar(ax, 50, '', color='k')
         if k==0:
             transl = mtransforms.ScaledTranslation(-30/72, 20/72, fig.dpi_scale_trans)
             il = plot_label(ltr, il, ax, transl)
@@ -1513,12 +1555,12 @@ def regmetrics_fig(fr0, fr_20, regPCs, regDXs, tPCs, timings, alg_names):
             xs = 20 if nr==1 and k==0 else xs
             ax.text(tm.max() - xs, 33000, f'{int(np.round(hz))}Hz', color=acols[k], ha='left')
             if nr == 0:
-                ax.text(1000, 15000-k*3000, alg_names[k], color=acols[k])
+                ax.text(800, 13000-k*3000, alg_names[k] + (' (12-core CPU + A100)' if k!=1 else ' (16-core CPU)'), color=acols[k])
 
             # ax.text(1000, 18000 - yh[nr][k]*4000,
             #         f"{ustr} {alg_names[k]}, {rstr} = {int(np.round(hz))} Hz", 
             #         color=acols[k], va="center", fontsize="large")
-        ax.text(1000, 15000-(3+nr)*3000, f'{ustr} {rstr}')
+        ax.text(800, 13000-(3+nr)*3000, f'{ustr} {rstr}')
         
     ax.set_xlim([0, 1600])
     ax.set_ylim([0, 32000])
@@ -1543,13 +1585,14 @@ def suppfig_otherdsets(dat_interneurons, dat_voltage, dat_onep):
     il = 0
     grid = plt.GridSpec(6, 9, wspace=0.25, hspace=0.3, figure=fig, 
                             bottom=0.02, top=0.98, left=0.02, right=0.98)
-
+    print(mimg.shape)
     ax = plt.subplot(grid[:2, :2])
     ax = plt.subplot(grid[:2, :2])
     ax.imshow(transforms.normalize99(mimg), vmin=0, vmax=1., cmap='gray', aspect=0.75/0.5)
     for i, o in enumerate(outlines): 
         ax.plot(np.hstack([o[-1:,0], o[:, 0]]), np.hstack([o[-1:,1], o[:, 1]]), 
                 color=[0,1,0], lw=0.5, ls='--', alpha=0.35)
+    add_scale_bar(ax, 50/0.75, '50 μm', color='w')
     ax.axis('off')
     ax.set_title('RiboL1-jGCaMP8s', fontsize='medium')
     ax.set_ylim(yrange)
@@ -1560,6 +1603,7 @@ def suppfig_otherdsets(dat_interneurons, dat_voltage, dat_onep):
 
     ax = plt.subplot(grid[:2, 2:4])
     ax.imshow(transforms.normalize99(mimg_chan2), vmin=0, vmax=1.1, cmap='gray', aspect=0.75/0.5)
+    add_scale_bar(ax, 50/0.75, '50 μm', color='w')
     for i, o in enumerate(outlines): 
         if i in ired:
             ax.plot(np.hstack([o[-1:,0], o[:, 0]]), np.hstack([o[-1:,1], o[:, 1]]), 
@@ -1680,6 +1724,8 @@ def suppfig_otherdsets(dat_interneurons, dat_voltage, dat_onep):
         ax.plot(np.hstack([o[-1:,0], o[:, 0]]), np.hstack([o[-1:,1], o[:, 1]]), 
                 color=cmap[i], lw=0.5)
     ax.set_title('Cellpose detection in Suite2p', fontsize='medium')
+    add_scale_bar(ax, 50, '50 μm', color='k')
+
     ax.axis('off')
     transl = mtransforms.ScaledTranslation(-14/72, 8/72, fig.dpi_scale_trans)
     il = plot_label(ltr, il, ax, transl) 
@@ -1698,6 +1744,7 @@ def suppfig_otherdsets(dat_interneurons, dat_voltage, dat_onep):
 
     ax = plt.subplot(grid[-1, :4])
     ax.imshow(mimg, cmap='gray', vmin=0, vmax=1000)
+    add_scale_bar(ax, 50, '50 μm', color='k')
     ax.set_title('Volpy detection (no neurons found)', fontsize='medium')
     ax.axis('off')
 
@@ -1734,6 +1781,7 @@ def tracking_fig(results):
     ax.imshow(rgb.transpose(1, 0, 2))
     ax.axis('off')
     ax.set_title(f'{nn_s2p:,d} neurons detected across 7 sessions', fontsize='medium')
+    add_scale_bar(ax, 100, '200 μm')
     transl = matplotlib.transforms.ScaledTranslation(-30/72, 3/72, fig.dpi_scale_trans)
     il = plot_label(ltr, il, ax, transl) 
 

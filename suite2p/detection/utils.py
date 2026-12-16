@@ -70,6 +70,8 @@ def hp_gaussian_filter(mov: np.ndarray, width: int) -> np.ndarray:
     """
     Returns a high-pass-filtered `mov` by subtracting off the movie smoothed by a gaussian kernel.
 
+    NOW IN PLACE!
+
     Parameters
     ----------
     mov: numpy.ndarray
@@ -82,7 +84,6 @@ def hp_gaussian_filter(mov: np.ndarray, width: int) -> np.ndarray:
     filtered_mov: nImg x Ly x Lx
         The filtered video
     """
-    mov = mov.copy()
     for j in range(mov.shape[1]):
         mov[:, j, :] -= gaussian_filter1d(mov[:, j, :], width, axis=0)
     return mov
@@ -91,6 +92,8 @@ def hp_gaussian_filter(mov: np.ndarray, width: int) -> np.ndarray:
 def hp_rolling_mean_filter(mov: np.ndarray, width: int) -> np.ndarray:
     """
     Returns high-pass-filtered `mov` by subtracting off the rolling mean in window of `width`.
+
+    NOW IN PLACE!
 
     Parameters
     ----------
@@ -105,7 +108,6 @@ def hp_rolling_mean_filter(mov: np.ndarray, width: int) -> np.ndarray:
         Movie of shape (nframes, Ly, Lx), high-pass filtered in time.
     
     """
-    mov = mov.copy()
     for i in range(0, mov.shape[0], width):
         mov[i:i + width, :, :] -= mov[i:i + width, :, :].mean(axis=0)
     return mov

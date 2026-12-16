@@ -232,7 +232,8 @@ SETTINGS = {
         "min": 0.,
         "max": 10.,
         "default": 1.,
-        "description": "Timescale for deconvolution and binning in seconds.",
+        "description": "Timescale for deconvolution and binning in seconds. "
+                       "0.25-0.5 recommended for gcamp8s and 1-1.25 for gcamp6.",
     },
     "fs": {
         "gui_name": "Sampling frequency",

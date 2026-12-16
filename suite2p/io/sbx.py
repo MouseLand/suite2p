@@ -1,5 +1,7 @@
 """
-Copyright © 2026 Purdue University, Authored by Jacob Gilpin.
+Copyright © 2023 Howard Hughes Medical Institute, Authored by Carsen Stringer and Marius Pachitariu.
+
+Updated thanks to Jacob Gilpin @ Purdue University!
 """
 import logging
 import numpy as np

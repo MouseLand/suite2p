@@ -93,6 +93,7 @@ def nwb_to_binary(dbs, settings, reg_file, reg_file_chan2):
     file_name = fs[0]
     # open nwb
     batch_size = dbs[0]["batch_size"]
+    halve = settings.get("io", {}).get("halve_input", True)
 
     t0 = time.time()
                 
@@ -112,10 +113,8 @@ def nwb_to_binary(dbs, settings, reg_file, reg_file_chan2):
             im = series.data[ik:ikend]
 
             # check if uint16
-            if im.dtype.type == np.uint16:
-                im = (im // 2).astype(np.int16)
-            elif im.dtype.type == np.int32:
-                im = (im // 2).astype(np.int16)
+            if im.dtype.type in (np.uint16, np.int32):
+                im = utils.convert_to_int16(im, halve)
             # elif im.dtype.type != np.int16:
             #     im = im.astype(np.int16)
 
@@ -180,6 +179,7 @@ def old_nwb_to_binary(settings):  # noqa: F811
     nchannels = settings["nchannels"]
 
     batch_size = settings["batch_size"]
+    halve = settings.get("io", {}).get("halve_input", True)
     batch_size = int(nplanes * nchannels * np.ceil(batch_size / (nplanes * nchannels)))
 
     # open reg_file (and when available reg_file_chan2)
@@ -223,10 +223,8 @@ def old_nwb_to_binary(settings):  # noqa: F811
             im = series.data[ik:ikend]
 
             # check if uint16
-            if im.dtype.type == np.uint16:
-                im = (im // 2).astype(np.int16)
-            elif im.dtype.type == np.int32:
-                im = (im // 2).astype(np.int16)
+            if im.dtype.type in (np.uint16, np.int32):
+                im = utils.convert_to_int16(im, halve)
             elif im.dtype.type != np.int16:
                 im = im.astype(np.int16)
 

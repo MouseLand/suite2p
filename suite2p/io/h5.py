@@ -11,6 +11,8 @@ except:
 import numpy as np
 import os
 
+from . import utils
+
 
 
 def h5py_to_binary(dbs, settings, reg_file, reg_file_chan2):
@@ -49,6 +51,7 @@ def h5py_to_binary(dbs, settings, reg_file, reg_file_chan2):
     nplanes = dbs[0]["nplanes"]
     nchannels = dbs[0]["nchannels"]
     h5list = dbs[0]["file_list"]
+    halve = settings.get("io", {}).get("halve_input", True)
 
     keys = dbs[0]["h5py_key"]
     if isinstance(keys, str):
@@ -92,7 +95,7 @@ def h5py_to_binary(dbs, settings, reg_file, reg_file_chan2):
                         im = np.reshape(im, (-1, im.shape[-2], im.shape[-1]))
                     nframes = im.shape[0]
                     if type(im[0, 0, 0]) == np.uint16:
-                        im = im / 2
+                        im = utils.convert_to_int16(im, halve)
                     for j in range(0, nplanes):
                         if iall == 0:
                             dbs[j]["meanImg"] = np.zeros((im.shape[1], im.shape[2]),

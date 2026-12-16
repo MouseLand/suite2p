@@ -21,6 +21,40 @@ EXTS = {"tif": ["*.tif", "*.tiff", "*.TIF", "*.TIFF"],
         "movie": ["*.mp4", "*.avi"],
         "nwb": ["*.nwb"]}
 
+_warned_int16_clip = False
+
+
+def convert_to_int16(im, halve=True):
+    """
+    Convert uint16 or int32 frames to int16 for writing to the binary file.
+
+    Parameters
+    ----------
+    im : numpy.ndarray
+        Frames with dtype uint16 or int32.
+    halve : bool, default True
+        If True, divide values by 2 (floor) before casting, so that the full uint16
+        range fits in int16. If False, cast without halving and clip values outside
+        the int16 range (a warning is logged the first time this happens).
+
+    Returns
+    -------
+    im : numpy.ndarray
+        Frames as an int16 array.
+    """
+    if halve:
+        return (im // 2).astype(np.int16)
+    global _warned_int16_clip
+    imin = max(np.iinfo(np.int16).min, np.iinfo(im.dtype).min)
+    imax = np.iinfo(np.int16).max
+    if im.size > 0 and (im.min() < imin or im.max() > imax):
+        if not _warned_int16_clip:
+            logger.warning("halve_input is False and some values do not fit in int16, "
+                           f"they are clipped to [{imin}, {imax}]")
+            _warned_int16_clip = True
+        im = np.clip(im, imin, imax)
+    return im.astype(np.int16)
+
 
 def find_files_open_binaries(settings):
     """

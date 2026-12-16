@@ -7,6 +7,8 @@ import time
 import logging
 import numpy as np
 
+from . import utils
+
 logger = logging.getLogger(__name__)
 
 try:
@@ -52,6 +54,7 @@ def nd2_to_binary(dbs, settings, reg_file, reg_file_chan2):
     # of timepoints holds batch_size / (nplanes * nchannels) volumes
     tbatch = max(1, math.ceil(dbs[0]["batch_size"] / (nplanes * nchannels)))
     nfunc = dbs[0]["functional_chan"] - 1 if nchannels > 1 else 0
+    halve = settings.get("io", {}).get("halve_input", True)
 
     t0 = time.time()
     iall = 0
@@ -85,12 +88,12 @@ def nd2_to_binary(dbs, settings, reg_file, reg_file_chan2):
                 offset = iblocks[ichunk + 1]
                 im = np.asarray(data[onset:offset])
                 if im.dtype.type == np.uint16:
-                    im = (im // 2).astype(np.int16)
+                    im = utils.convert_to_int16(im, halve)
                 elif im.dtype.type == np.int32:
-                    if im.min() < -65536 or im.max() > 65535:
+                    if halve and (im.min() < -65536 or im.max() > 65535):
                         raise ValueError(
                             f"int32 values in {file_name} do not fit int16 after halving.")
-                    im = (im // 2).astype(np.int16)
+                    im = utils.convert_to_int16(im, halve)
                 elif im.dtype.type in (np.uint8, np.int16):
                     im = im.astype(np.int16)
                 else:

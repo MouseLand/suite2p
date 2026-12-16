@@ -62,6 +62,7 @@ Suite2p can be run with different configurations using the db and settings dicti
 | `save_ops_orig` | Save ops orig | `<class 'bool'>` | `True` | Whether to save db, settings, reg_outputs, detection_outputs into ops.npy. |
 | `delete_bin` | Delete binary | `<class 'bool'>` | `False` | Whether to delete binary file after processing. |
 | `move_bin` | Move binary | `<class 'bool'>` | `False` | If True, and fast_disk is different than save_path, binary file is moved to save_path. |
+| `halve_input` | Halve uint16/int32 input | `<class 'bool'>` | `True` | Whether to divide uint16 and int32 input by 2 when converting to the int16 binary. Turn off for low photon count data; values above 32767 are then clipped. |
 
 ### registration
 

@@ -428,3 +428,80 @@ def test_ome_to_binary_defaults_to_scanimage(tmp_path, monkeypatch):
     with open(save_path / "data.bin", "wb") as reg_file:
         with pytest.raises(RuntimeError, match="ScanImageTiffReader was used"):
             tiff_io.ome_to_binary([db], {}, [reg_file], [None])
+
+
+def _tiff_db(tmp_path, frames):
+    from tifffile import imwrite
+
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    imwrite(str(data_dir / "rec.tif"), frames, photometric="minisblack")
+    return {**default_db(), "data_path": [str(data_dir)], "input_format": "tif",
+            "save_path0": str(tmp_path / "out"), "force_sktiff": True, "batch_size": 4}
+
+
+# odd values, values that fit int16, and values above the int16 max
+_UINT16_FRAMES = np.tile(np.array([0, 1, 3, 100, 101, 32767, 32768, 65535],
+                                 dtype=np.uint16), (6, 2, 1))
+
+
+@pytest.mark.parametrize("halve", [True, False])
+def test_tiff_to_binary_halve_input(tmp_path, halve):
+    """uint16 input is halved by default; with io.halve_input off it is cast as is and
+    values above the int16 max are clipped. See issue #1275."""
+    settings = default_settings()
+    settings["io"]["halve_input"] = halve
+    dbs = _convert_to_binary(_tiff_db(tmp_path, _UINT16_FRAMES), settings)
+
+    got = np.fromfile(dbs[0]["reg_file"], np.int16).reshape(_UINT16_FRAMES.shape)
+    if halve:
+        expected = (_UINT16_FRAMES // 2).astype(np.int16)
+    else:
+        expected = np.minimum(_UINT16_FRAMES, 32767).astype(np.int16)
+    np.testing.assert_array_equal(got, expected)
+    np.testing.assert_allclose(dbs[0]["meanImg"], expected.mean(axis=0))
+
+
+def test_halve_input_is_on_by_default():
+    assert default_settings()["io"]["halve_input"] is True
+
+
+def test_convert_to_int16_clips_and_warns_once(monkeypatch, caplog):
+    from suite2p.io import utils as io_utils
+
+    monkeypatch.setattr(io_utils, "_warned_int16_clip", False)
+    im = np.array([-40000, -5, 7, 40000], dtype=np.int32)
+    with caplog.at_level("WARNING", logger=io_utils.logger.name):
+        out = io_utils.convert_to_int16(im, halve=False)
+        io_utils.convert_to_int16(im, halve=False)
+    np.testing.assert_array_equal(out, [-32768, -5, 7, 32767])
+    assert out.dtype == np.int16
+    assert sum("clipped" in r.message for r in caplog.records) == 1
+
+    np.testing.assert_array_equal(io_utils.convert_to_int16(im[1:3], halve=True), [-3, 3])
+
+
+@pytest.mark.parametrize("halve", [True, False])
+def test_ome_to_binary_halve_input(tmp_path, halve):
+    frames = [_UINT16_FRAMES[0], _UINT16_FRAMES[0][::-1].copy()]
+    files = _write_ome_ch1_tiffs(tmp_path, frames)
+    db, save_path = _ome_db(tmp_path, files, force_sktiff=True)
+    with open(save_path / "data.bin", "wb") as reg_file:
+        from suite2p.io import tiff as tiff_io
+        tiff_io.ome_to_binary([db], {"io": {"halve_input": halve}}, [reg_file], [None])
+
+    got = np.fromfile(save_path / "data.bin", np.int16).reshape(len(frames), *frames[0].shape)
+    frames = np.stack(frames)
+    expected = frames // 2 if halve else np.minimum(frames, 32767)
+    np.testing.assert_array_equal(got, expected.astype(np.int16))
+
+
+def test_nd2_to_binary_without_halving_clips_instead_of_raising(tmp_path, monkeypatch):
+    arr = np.array([1, 3, 101, 65536], dtype=np.int32).reshape(1, 1, 4).repeat(2, axis=0)
+    _install_fake_nd2(monkeypatch, {"T": 2, "Y": 1, "X": 4}, arr)
+
+    settings = default_settings()
+    settings["io"]["halve_input"] = False
+    dbs = _convert_to_binary(_nd2_db(tmp_path), settings)
+    got = np.fromfile(dbs[0]["reg_file"], np.int16).reshape(arr.shape)
+    np.testing.assert_array_equal(got, np.minimum(arr, 32767))

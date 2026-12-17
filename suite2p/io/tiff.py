@@ -11,9 +11,11 @@ import logging
 logger = logging.getLogger(__name__)
 
 import numpy as np
+from tqdm import tqdm
 from tifffile import imread, TiffFile, TiffWriter
 
 from . import utils
+from ..logger import TqdmToLogger
 
 try:
     from ScanImageTiffReader import ScanImageTiffReader
@@ -190,7 +192,8 @@ def tiff_to_binary(dbs, settings, reg_file, reg_file_chan2):
     which_folder = -1
     ntotal = 0
     swap = dbs[0].get("swap_order", False)
-    for ifile, file in enumerate(fs):
+    tqdm_out = TqdmToLogger(logger, level=logging.INFO)
+    for ifile, file in enumerate(tqdm(fs, mininterval=10, file=tqdm_out)):
         # open tiff
         tif, Ltif = open_tiff(file, use_sktiff)
         # keep track of the plane identity of the first frame (channel identity is assumed always 0)
@@ -261,9 +264,6 @@ def tiff_to_binary(dbs, settings, reg_file, reg_file_chan2):
                 iplane = (iplane - nframes) % (nchannels * nplanes)
             ix += nframes
             ntotal += nframes
-            if ntotal % (batch_size * 4) == 0:
-                logger.info("%d frames of binary, time %0.2f sec." %
-                      (ntotal, time.time() - t0))
         gc.collect()
     # write dbs and settings files
     for db in dbs:
@@ -372,7 +372,8 @@ def ome_to_binary(dbs, settings, reg_file, reg_file_chan2):
         iplanes = iplanes[:len(fs_Ch1)]
 
     itot = 0
-    for ik, file in enumerate(fs_Ch1):
+    tqdm_out = TqdmToLogger(logger, level=logging.INFO)
+    for ik, file in enumerate(tqdm(fs_Ch1, mininterval=10, file=tqdm_out)):
         ip = iplanes[ik]
         # read tiff
         if n_pages==1:    
@@ -404,13 +405,11 @@ def ome_to_binary(dbs, settings, reg_file, reg_file_chan2):
                 dbs[ip]["nframes"] += im.shape[0]
                 dbs[ip]["frames_per_file"][ik] += nframes
                 dbs[ip]["frames_per_folder"][0] += nframes
-                if itot % 1000 == 0:
-                    logger.info("%d frames of binary, time %0.2f sec." % (itot, time.time() - t0))
                 gc.collect()            
 
     if nchannels > 1:
         itot = 0
-        for ik, file in enumerate(fs_Ch2):
+        for ik, file in enumerate(tqdm(fs_Ch2, mininterval=10, file=tqdm_out)):
             ip = iplanes[ik]
             if n_pages==1:
                 with TiffReader(file) as tif:
@@ -432,8 +431,6 @@ def ome_to_binary(dbs, settings, reg_file, reg_file_chan2):
                     itot += nframes
                     dbs[ip]["meanImg_chan2"] += im.astype(np.float32).sum(axis=0)
                     reg_file_chan2[ip].write(bytearray(im))
-                    if itot % 1000 == 0:
-                        logger.info("%d frames of binary, time %0.2f sec." % (itot, time.time() - t0))
                     gc.collect()
 
     # update dbs with image dimensions and mean images

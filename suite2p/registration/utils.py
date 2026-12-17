@@ -47,14 +47,15 @@ def convolve(mov: np.ndarray, img: np.ndarray) -> np.ndarray:
     mov = irfft2(mov, s=(Ly, Lx))
     return mov
 
-def roll_frames(frames, yshift, xshift):
+def roll_frames(frames, yshift, xshift, batched=None):
     """
     Circularly shift each frame by its own integer offset.
 
     Equal to `torch.stack([torch.roll(f, (-dy, -dx), (0, 1)) for f, dy, dx in
     zip(frames, yshift, xshift)])`. On the CPU that loop is used, since each roll
     is a plain copy. On a GPU every roll is a separate call, so the shifts are
-    applied to the whole batch with one indexing operation.
+    applied to the whole batch with one indexing operation. Both give the same
+    result.
 
     Parameters
     ----------
@@ -64,13 +65,18 @@ def roll_frames(frames, yshift, xshift):
         Shift along y for each frame, length N.
     xshift : torch.Tensor or array-like of int
         Shift along x for each frame, length N.
+    batched : bool, optional (default None)
+        Whether to shift the whole batch with one indexing operation. If None,
+        this is done on every device except the CPU.
 
     Returns
     -------
     shifted : torch.Tensor
         Shifted frames of shape (N, Ly, Lx), same dtype as `frames`.
     """
-    if frames.device.type == "cpu":
+    if batched is None:
+        batched = frames.device.type != "cpu"
+    if not batched:
         return torch.stack([torch.roll(frame, shifts=(-dy, -dx), dims=(0, 1))
                             for frame, dy, dx in zip(frames, yshift, xshift)], axis=0)
     n, Ly, Lx = frames.shape

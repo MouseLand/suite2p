@@ -191,8 +191,7 @@ def compute_reference(frames, settings=default_settings(), device=torch.device("
             xmax_all[k:min(k + batch_size, fr_reg.shape[0])] = xmax
             
             # shift frames to reference
-            fr_reg_batch = torch.stack([torch.roll(frame, shifts=(-dy, -dx), dims=(0, 1))
-                                for frame, dy, dx in zip(fr_reg_batch, ymax, xmax)], axis=0)
+            fr_reg_batch = utils.roll_frames(fr_reg_batch, ymax, xmax)
             fr_reg[k:min(k + batch_size, fr_reg.shape[0])] = fr_reg_batch.cpu()
 
         # frames to average for new reference
@@ -403,8 +402,7 @@ def compute_shifts(refAndMasks, fr_reg, maxregshift=0.1, smooth_sigma_time=0,
         # non-rigid registration
         if maskMulNR is not None and maxregshiftNR > 0:     
             # shift torch frames to reference
-            fr_reg = torch.stack([torch.roll(frame, shifts=(-dy, -dx), dims=(0, 1))
-                                for frame, dy, dx in zip(fr_reg, ymax, xmax)], axis=0)
+            fr_reg = utils.roll_frames(fr_reg, ymax, xmax)
             ymax1, xmax1, cmax1 = nonrigid.phasecorr(fr_reg, blocks, 
                                                     maskMulNR, maskOffsetNR, cfRefImgNR, 
                                                     snr_thresh, maxregshiftNR)[:3]
@@ -449,8 +447,7 @@ def shift_frames(fr_torch, yoff, xoff, yoff1=None, xoff1=None, blocks=None,
     frames_out : np.ndarray
         Shifted frames of shape (N, Ly, Lx), dtype matching the torch output.
     """
-    fr_torch = torch.stack([torch.roll(frame, shifts=(-dy, -dx), dims=(0, 1))
-                               for frame, dy, dx in zip(fr_torch, yoff, xoff)], axis=0)
+    fr_torch = utils.roll_frames(fr_torch, yoff, xoff)
     
     if yoff1 is not None:
         if isinstance(yoff1, np.ndarray):

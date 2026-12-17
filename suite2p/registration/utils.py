@@ -47,6 +47,41 @@ def convolve(mov: np.ndarray, img: np.ndarray) -> np.ndarray:
     mov = irfft2(mov, s=(Ly, Lx))
     return mov
 
+def roll_frames(frames, yshift, xshift):
+    """
+    Circularly shift each frame by its own integer offset.
+
+    Equal to `torch.stack([torch.roll(f, (-dy, -dx), (0, 1)) for f, dy, dx in
+    zip(frames, yshift, xshift)])`. On the CPU that loop is used, since each roll
+    is a plain copy. On a GPU every roll is a separate call, so the shifts are
+    applied to the whole batch with one indexing operation.
+
+    Parameters
+    ----------
+    frames : torch.Tensor
+        Frames of shape (N, Ly, Lx).
+    yshift : torch.Tensor or array-like of int
+        Shift along y for each frame, length N.
+    xshift : torch.Tensor or array-like of int
+        Shift along x for each frame, length N.
+
+    Returns
+    -------
+    shifted : torch.Tensor
+        Shifted frames of shape (N, Ly, Lx), same dtype as `frames`.
+    """
+    if frames.device.type == "cpu":
+        return torch.stack([torch.roll(frame, shifts=(-dy, -dx), dims=(0, 1))
+                            for frame, dy, dx in zip(frames, yshift, xshift)], axis=0)
+    n, Ly, Lx = frames.shape
+    device = frames.device
+    yshift = torch.as_tensor(yshift, device=device).long()
+    xshift = torch.as_tensor(xshift, device=device).long()
+    iy = (torch.arange(Ly, device=device) + yshift[:, None]) % Ly
+    ix = (torch.arange(Lx, device=device) + xshift[:, None]) % Lx
+    return frames[torch.arange(n, device=device)[:, None, None], iy[:, :, None], ix[:, None, :]]
+
+
 def spatial_taper(sig, Ly, Lx):
     """
     Compute a spatial taper mask using a sigmoid function on the image edges.

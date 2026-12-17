@@ -6,6 +6,8 @@ Updated thanks to Jacob Gilpin @ Purdue University!
 import logging
 import numpy as np
 
+from . import utils
+
 try:
     from sbxreader import sbx_memmap
     HAS_SBX = True
@@ -131,6 +133,7 @@ def sbx_to_binary(dbs, settings, reg_file, reg_file_chan2, ndeadcols=-1, ndeadro
     io_settings = settings.get("io", {})
     batch_size = int(io_settings.get("batch_size", 500))
     functional_chan = int(io_settings.get("functional_chan", 1))
+    halve = io_settings.get("halve_input", True)
     nfunc = (functional_chan - 1) if nchannels > 1 else 0
 
     if nfunc < 0 or nfunc >= nchannels:
@@ -237,8 +240,11 @@ def sbx_to_binary(dbs, settings, reg_file, reg_file_chan2, ndeadcols=-1, ndeadro
                         # then zero-copy view as int16 (MSB is guaranteed 0 after >> 1).
                         work = work_buf[:n_chunk]
                         np.invert(raw_batch[:, j, ichan], out=work)
-                        np.right_shift(work, 1, out=work)
-                        im2write = work.view(np.int16)
+                        if halve:
+                            np.right_shift(work, 1, out=work)
+                            im2write = work.view(np.int16)
+                        else:
+                            im2write = utils.convert_to_int16(work, halve=False)
 
                         if ichan == nfunc:
                             reg_file[j].write(memoryview(im2write))

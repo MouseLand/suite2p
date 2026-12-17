@@ -90,7 +90,7 @@ def use_sktiff_reader(tiff_filename, batch_size):
         return True
     
 
-def read_tiff(file, tif, Ltif, ix, batch_size, use_sktiff):
+def read_tiff(file, tif, Ltif, ix, batch_size, use_sktiff, halve=True):
     """
     Read a batch of frames from an open TIFF file starting at index `ix`.
 
@@ -111,6 +111,8 @@ def read_tiff(file, tif, Ltif, ix, batch_size, use_sktiff):
         Maximum number of frames to read in this batch.
     use_sktiff : bool
         If True, read with tifffile (`imread`). If False, read with ScanImageTiffReader.
+    halve : bool, default True
+        If True, divide uint16 and int32 frames by 2 before casting to int16.
 
     Returns
     -------
@@ -131,10 +133,8 @@ def read_tiff(file, tif, Ltif, ix, batch_size, use_sktiff):
         im = np.expand_dims(im, axis=0)
 
     # check if uint16
-    if im.dtype.type == np.uint16:
-        im = (im // 2).astype(np.int16)
-    elif im.dtype.type == np.int32:
-        im = (im // 2).astype(np.int16)
+    if im.dtype.type in (np.uint16, np.int32):
+        im = utils.convert_to_int16(im, halve)
     elif im.dtype.type != np.int16:
         im = im.astype(np.int16)
 
@@ -182,6 +182,7 @@ def tiff_to_binary(dbs, settings, reg_file, reg_file_chan2):
     # try tiff readers
     batch_size = dbs[0]["batch_size"]
     use_sktiff = True if dbs[0]["force_sktiff"] else use_sktiff_reader(fs[0], batch_size=batch_size)
+    halve = settings.get("io", {}).get("halve_input", True)
 
     nplanes, nchannels = dbs[0]["nplanes"], dbs[0]["nchannels"]
     # processing for multiple ROIs (nrois > 1 if mesoscope recording)
@@ -202,7 +203,7 @@ def tiff_to_binary(dbs, settings, reg_file, reg_file_chan2):
             iplane = 0
         ix = 0
         while 1:
-            im = read_tiff(file, tif, Ltif, ix, batch_size, use_sktiff)
+            im = read_tiff(file, tif, Ltif, ix, batch_size, use_sktiff, halve)
             if im is None:
                 break          
             nframes = im.shape[0]
@@ -321,6 +322,7 @@ def ome_to_binary(dbs, settings, reg_file, reg_file_chan2):
     first_files = dbs[0]["first_files"]
     batch_size = dbs[0]["batch_size"]
     use_sktiff = True if dbs[0].get("force_sktiff", False) else not HAS_SCANIMAGE
+    halve = settings.get("io", {}).get("halve_input", True)
 
     fs_Ch1, fs_Ch2 = [], []
     for f in fs:
@@ -380,7 +382,7 @@ def ome_to_binary(dbs, settings, reg_file, reg_file_chan2):
             with TiffReader(file) as tif:
                 im = tif.pages[0].asarray() if use_sktiff else tif.data()
             if im.dtype.type == np.uint16:
-                im = (im // 2)
+                im = utils.convert_to_int16(im, halve)
             im = im.astype(np.int16)
 
             # write to binary
@@ -394,7 +396,7 @@ def ome_to_binary(dbs, settings, reg_file, reg_file_chan2):
             # keep track of the plane identity of the first frame (channel identity is assumed always 0)
             ix = 0
             while 1:
-                im = read_tiff(file, tif, Ltif, ix, batch_size, use_sktiff)
+                im = read_tiff(file, tif, Ltif, ix, batch_size, use_sktiff, halve)
                 if im is None:
                     break
                 nframes = im.shape[0]
@@ -415,7 +417,7 @@ def ome_to_binary(dbs, settings, reg_file, reg_file_chan2):
                 with TiffReader(file) as tif:
                     im = tif.pages[0].asarray() if use_sktiff else tif.data()
                 if im.dtype.type == np.uint16:
-                    im = (im // 2)
+                    im = utils.convert_to_int16(im, halve)
                 im = im.astype(np.int16)
                 dbs[ip]["meanImg_chan2"] += im.astype(np.float32)
                 reg_file_chan2[ip].write(bytearray(im))
@@ -423,7 +425,7 @@ def ome_to_binary(dbs, settings, reg_file, reg_file_chan2):
                 tif, Ltif = open_tiff(file, use_sktiff)
                 ix = 0
                 while 1:
-                    im = read_tiff(file, tif, Ltif, ix, batch_size, use_sktiff)
+                    im = read_tiff(file, tif, Ltif, ix, batch_size, use_sktiff, halve)
                     if im is None:
                         break
                     nframes = im.shape[0]

@@ -342,6 +342,14 @@ SETTINGS = {
             "default": False,
             "description": "If True, and fast_disk is different than save_path, binary file is moved to save_path.",
         },
+        "halve_input": {
+            "gui_name": "Halve uint16/int32 input",
+            "type": bool,
+            "min": None,
+            "max": None,
+            "default": True,
+            "description": "Whether to divide uint16 and int32 input by 2 when converting to the int16 binary. Turn off for low photon count data; values above 32767 are then clipped.",
+        },
     },
     "registration": {
         "align_by_chan2": {

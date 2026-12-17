@@ -174,3 +174,74 @@ def test_spatial_taper_is_float32():
     from suite2p.registration.utils import spatial_taper
 
     assert spatial_taper(3.45, 64, 64).dtype == torch.float32
+
+
+@pytest.mark.parametrize("batched", [False, True])
+def test_roll_frames_matches_torch_roll(batched):
+    """Both paths of roll_frames must equal a per-frame torch.roll."""
+    from suite2p.registration.utils import roll_frames
+
+    torch.manual_seed(0)
+    frames = (torch.rand(7, 20, 33) * 1000).short()
+    yshift = torch.tensor([0, 3, -4, 19, -20, 25, -1])
+    xshift = torch.tensor([0, -5, 6, 32, -33, -40, 1])
+    expected = torch.stack([torch.roll(f, shifts=(-int(dy), -int(dx)), dims=(0, 1))
+                            for f, dy, dx in zip(frames, yshift, xshift)])
+
+    got = roll_frames(frames, yshift, xshift, batched=batched)
+    assert got.dtype == frames.dtype
+    assert torch.equal(got, expected)
+    # shifts can also arrive as numpy arrays, as in shift_frames_and_write
+    assert torch.equal(roll_frames(frames, yshift.numpy(), xshift.numpy(), batched=batched),
+                       expected)
+
+
+def test_getSNR_matches_loop_reference():
+    """getSNR is vectorized over maps; check it against the per-map loop it replaced."""
+    from suite2p.registration.nonrigid import getSNR
+
+    rng = np.random.default_rng(0)
+    lcorr, lpad = 5, 3
+    n = 2 * lcorr + 2 * lpad + 1
+    cc = rng.random((40, n, n)).astype("float32")
+    # put some peaks at the edges of the search window
+    cc[0, lpad, lpad] = 5
+    cc[1, lpad + 2 * lcorr, lpad + 2 * lcorr] = 5
+    cc[2, lpad, lpad + 2 * lcorr] = 5
+
+    cc0 = cc[:, lpad:-lpad, lpad:-lpad].reshape(cc.shape[0], -1)
+    cc1 = cc.copy()
+    for c1, ymax, xmax in zip(
+            cc1, *np.unravel_index(cc0.argmax(axis=1), (2 * lcorr + 1, 2 * lcorr + 1))):
+        c1[ymax:ymax + 2 * lpad, xmax:xmax + 2 * lpad] = 0
+    expected = cc0.max(axis=1) / np.maximum(1e-10, cc1.max(axis=(1, 2)))
+
+    cc_in = cc.copy()
+    got = getSNR(cc_in, lcorr, lpad)
+    assert np.array_equal(got, expected)
+    assert np.array_equal(cc_in, cc)
+
+
+def test_nonrigid_phasecorr_recovers_known_shifts():
+    """Every block of a rigidly shifted frame should report that shift."""
+    from suite2p.registration import nonrigid
+
+    np.random.seed(0)
+    Ly = Lx = 256
+    ref = np.random.rand(Ly, Lx).astype(np.float32) * 500
+    shifts = [(0, 0), (2, -1), (-3, 2)]
+    frames = np.stack([np.roll(ref, s, (0, 1)) for s in shifts]).astype("int16")
+
+    blocks = nonrigid.make_blocks(Ly=Ly, Lx=Lx, block_size=(128, 128))
+    maskMul, maskOffset, cfRefImg = nonrigid.compute_masks_ref_smooth_fft(
+        torch.from_numpy(ref.astype("int16")), maskSlope=3.45, smooth_sigma=1.15,
+        yblock=blocks[0], xblock=blocks[1])
+    ymax1, xmax1, cmax1, ccsm, ccb = nonrigid.phasecorr(
+        torch.from_numpy(frames), blocks, maskMul, maskOffset, cfRefImg,
+        snr_thresh=1.2, maxregshiftNR=5)
+
+    nb = len(blocks[0])
+    assert ymax1.shape == (len(shifts), nb)
+    for t, (dy, dx) in enumerate(shifts):
+        assert torch.allclose(ymax1[t], torch.full((nb,), float(dy)), atol=0.15)
+        assert torch.allclose(xmax1[t], torch.full((nb,), float(dx)), atol=0.15)

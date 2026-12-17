@@ -225,13 +225,13 @@ def getSNR(cc, lcorr, lpad):
     """
     cc0 = cc[:, lpad:-lpad, lpad:-lpad].reshape(cc.shape[0], -1)
     # set to 0 all pts +-lpad from ymax,xmax
-    cc1 = cc.copy()
-    
-    for c1, ymax, xmax in zip(
-            cc1,
-            *np.unravel_index(cc0.argmax(axis=1), (2 * lcorr + 1, 2 * lcorr + 1))):
-        c1[ymax:ymax + 2 * lpad, xmax:xmax + 2 * lpad] = 0
-    
+    ymax, xmax = np.unravel_index(cc0.argmax(axis=1), (2 * lcorr + 1, 2 * lcorr + 1))
+    iy = np.arange(cc.shape[1])
+    ix = np.arange(cc.shape[2])
+    near_y = (iy >= ymax[:, np.newaxis]) & (iy < ymax[:, np.newaxis] + 2 * lpad)
+    near_x = (ix >= xmax[:, np.newaxis]) & (ix < xmax[:, np.newaxis] + 2 * lpad)
+    cc1 = np.where(near_y[:, :, np.newaxis] & near_x[:, np.newaxis, :], 0, cc)
+
     snr = cc0.max(axis=1) / np.maximum(1e-10, cc1.max(axis=(1, 2)))
     return snr
 
@@ -358,11 +358,13 @@ def phasecorr(data, blocks, maskMul, maskOffset, cfRefImg, snr_thresh,
 
     imax = ccsm[..., lpad:-lpad, lpad:-lpad].reshape(nb, nimg, -1).argmax(axis=-1)
     ymax, xmax = np.unravel_index(imax, (2 * lcorr + 1, 2 * lcorr + 1))
-    ccmat = np.empty((nb, nimg, 2 * lpad + 1, 2 * lpad + 1), "float32")
-    for t in range(nimg):
-        for n in range(nb):
-            ym, xm = ymax[n, t], xmax[n, t]
-            ccmat[n, t] = ccsm[n, t, ym:ym + 2 * lpad + 1, xm:xm + 2 * lpad + 1]
+    # (2*lpad+1) x (2*lpad+1) window around the peak of every block and frame
+    win = np.arange(2 * lpad + 1)
+    ccmat = ccsm[np.arange(nb)[:, np.newaxis, np.newaxis, np.newaxis],
+                 np.arange(nimg)[np.newaxis, :, np.newaxis, np.newaxis],
+                 ymax[:, :, np.newaxis, np.newaxis] + win[:, np.newaxis],
+                 xmax[:, :, np.newaxis, np.newaxis] + win[np.newaxis, :]]
+    ccmat = np.ascontiguousarray(ccmat, dtype="float32")
     ccmat = torch.from_numpy(ccmat.reshape(nb * nimg, -1)).to(device)
     ccb = (ccmat @ Kmat.to(device)).reshape(nb, nimg, -1)
     cmax1, imax1 = ccb.max(axis=-1)

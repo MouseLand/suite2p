@@ -174,3 +174,21 @@ def test_spatial_taper_is_float32():
     from suite2p.registration.utils import spatial_taper
 
     assert spatial_taper(3.45, 64, 64).dtype == torch.float32
+
+
+def test_convolve_lcorr_matches_cropped_full_result():
+    """convolve(lcorr=l) must equal the zero-centered crop of the full result."""
+    from suite2p.registration.utils import convolve, ref_smooth_fft
+
+    torch.manual_seed(0)
+    for shape, lcorr in [((4, 64, 48), 6), ((3, 5, 32, 32), 8), ((2, 33, 47), 16)]:
+        mov = torch.rand(shape) * 1000
+        cf = ref_smooth_fft(torch.rand(shape[-2:]), smooth_sigma=1.15)
+        full = convolve(mov.clone(), cf)
+        expected = torch.cat(
+            (torch.cat((full[..., -lcorr:, -lcorr:], full[..., -lcorr:, :lcorr + 1]), dim=-1),
+             torch.cat((full[..., :lcorr + 1, -lcorr:], full[..., :lcorr + 1, :lcorr + 1]), dim=-1)),
+            dim=-2)
+        got = convolve(mov.clone(), cf, lcorr=lcorr)
+        assert got.shape == (*shape[:-2], 2 * lcorr + 1, 2 * lcorr + 1)
+        assert torch.allclose(got, expected, atol=1e-6)

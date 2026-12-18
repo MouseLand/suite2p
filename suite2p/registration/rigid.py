@@ -91,13 +91,12 @@ def phasecorr(frames, cfRefImg, maskMul, maskOffset, maxregshift, smooth_sigma_t
     min_dim = min(data.shape[1], data.shape[2])  # maximum registration shift allowed
     lcorr = int(np.minimum(np.round(maxregshift * min_dim), min_dim // 2))
 
-    data = convolve(data, cfRefImg)
-    cc = torch.cat((torch.cat((data[:, -lcorr:, -lcorr:], data[:, -lcorr:, :lcorr + 1]), axis=2),
-                    torch.cat((data[:, :lcorr + 1, -lcorr:], data[:, :lcorr + 1, :lcorr + 1]), axis=2)), axis=1)
+    # only the lags within +/- lcorr are searched, so only those are transformed back
+    cc = convolve(data, cfRefImg, lcorr=lcorr)
 
     cc = temporal_smooth(cc, smooth_sigma_time) if smooth_sigma_time > 0 else cc
 
-    imax = torch.stack([torch.argmax(cc[t]) for t in range(data.shape[0])], dim=0)
+    imax = torch.stack([torch.argmax(cc[t]) for t in range(cc.shape[0])], dim=0)
     ymax, xmax = torch.div(imax, 2 * lcorr + 1, rounding_mode="floor"), imax % (2 * lcorr + 1)
     cmax = cc[torch.arange(len(cc)), ymax, xmax]
     ymax, xmax = ymax - lcorr, xmax - lcorr

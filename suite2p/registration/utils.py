@@ -9,14 +9,14 @@ import torch
 
 try:
     # pytorch > 1.7
-    from torch.fft import (fft, fft2, ifft, ifft2, rfft2, irfft2, fftshift,
+    from torch.fft import (fft, fft2, ifft, ifft2, rfft2, irfft, irfft2, fftshift,
                            ifftshift)
 except:
     # pytorch <= 1.7
     raise ImportError("pytorch version > 1.7 required")
 
 
-def convolve(mov: np.ndarray, img: np.ndarray) -> np.ndarray:
+def convolve(mov: np.ndarray, img: np.ndarray, lcorr: int = None) -> np.ndarray:
     """
     Convolve a 3D frame sequence by a 2D image in the Fourier domain using phase-correlation.
 
@@ -35,17 +35,32 @@ def convolve(mov: np.ndarray, img: np.ndarray) -> np.ndarray:
         Complex-valued half-spectrum convolution kernel of shape (..., Ly, Lx // 2 + 1),
         typically the conjugate FFT of a reference image.
 
+    lcorr : int, optional (default None)
+        If given, return only the lags within +/- `lcorr` of zero along each axis,
+        which is all that phase-correlation peak finding reads. The inverse transform
+        is separable, so the rows outside the window are dropped before the transform
+        along x and never computed. The values are identical to cropping the full
+        result.
+
     Returns
     -------
     convolved_data : torch.Tensor
-        Real-valued convolution result of shape (..., Ly, Lx).
+        Real-valued convolution result of shape (..., Ly, Lx). If `lcorr` is given,
+        the zero-centered window of shape (..., 2 * lcorr + 1, 2 * lcorr + 1), with
+        zero lag at index (lcorr, lcorr).
     """
     Ly, Lx = mov.shape[-2], mov.shape[-1]
     mov = rfft2(mov)
     mov /= (1e-5 + torch.abs(mov))
     mov *= img
-    mov = irfft2(mov, s=(Ly, Lx))
-    return mov
+    if lcorr is None:
+        return irfft2(mov, s=(Ly, Lx))
+    # irfft2 is an inverse FFT along y followed by a real-output inverse FFT along x.
+    # Keep only the wanted rows between the two, then the wanted columns.
+    mov = ifft(mov, dim=-2)
+    mov = torch.cat((mov[..., -lcorr:, :], mov[..., :lcorr + 1, :]), dim=-2)
+    mov = irfft(mov, n=Lx, dim=-1)
+    return torch.cat((mov[..., -lcorr:], mov[..., :lcorr + 1]), dim=-1)
 
 def spatial_taper(sig, Ly, Lx):
     """

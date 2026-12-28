@@ -17,6 +17,44 @@ from .masks import create_masks
 from .. import default_settings
 from ..logger import TqdmToLogger
 
+def _mps_sparse_works():
+    """
+    Check whether this torch version can multiply by a sparse COO matrix on mps.
+
+    Returns
+    -------
+    works : bool
+        True if the multiplication runs on the Apple GPU.
+    """
+    try:
+        eye = torch.eye(2, device="mps")
+        inds = torch.arange(2, device="mps").repeat(2, 1)
+        sparse_eye = torch.sparse_coo_tensor(inds, torch.ones(2, device="mps"), size=(2, 2))
+        return torch.equal((eye @ sparse_eye.coalesce()).cpu(), torch.eye(2))
+    except (RuntimeError, NotImplementedError):
+        return False
+
+
+def _to_fast_sparse(coo):
+    """
+    Convert a sparse COO matrix to the layout used to extract traces.
+
+    Parameters
+    ----------
+    coo : torch.Tensor
+        Sparse COO matrix, shape (n_pixels, n_rois).
+
+    Returns
+    -------
+    masks : torch.Tensor
+        CSC matrix, or a coalesced COO matrix on mps, which does not support CSC.
+    """
+    if coo.device.type == "mps":
+        return coo.coalesce()
+    # tried creating csc directly but it was slow
+    return coo.to_sparse_csc()
+
+
 def extract_traces(f_in, cell_masks, neuropil_masks, batch_size=500, 
                     device = torch.device("cuda")):
     """
@@ -52,10 +90,9 @@ def extract_traces(f_in, cell_masks, neuropil_masks, batch_size=500,
     batch_size = min(batch_size, 1000)
     ncells = len(cell_masks)
 
-    # Check if mps and force to be on the CPU so that extraction can be run
-    # TODO: Once, sparse_coo_tensor works on sparseMPS backend, we should remove this check
-    if device.type == 'mps':
-        device = torch.device('cpu')
+    # older torch versions cannot multiply sparse matrices on mps
+    if device.type == "mps" and not _mps_sparse_works():
+        device = torch.device("cpu")
 
     if neuropil_masks is not None:
         npix_neuropil = torch.Tensor([len(nm) for nm in neuropil_masks]).to(device)
@@ -63,10 +100,9 @@ def extract_traces(f_in, cell_masks, neuropil_masks, batch_size=500,
         ccol_indices = [m for nm in neuropil_masks for m in nm]
         row_indices = [k for k in range(len(neuropil_masks)) for m in neuropil_masks[k]]
         inds = torch.tensor([ccol_indices, row_indices], dtype=torch.long, device=device)
-        # convert to csc (tried creating csc directly but it was slow)
         nmasks = torch.sparse_coo_tensor(inds, torch.ones(len(row_indices), device=device),
                                          size=(Ly*Lx, ncells))
-        nmasks = nmasks.to_sparse_csc()
+        nmasks = _to_fast_sparse(nmasks)
 
     ccol_indices = [m for cm in cell_masks for m in cm[0]]
     row_indices = [k for k in range(len(cell_masks)) for m in cell_masks[k][0]]
@@ -74,7 +110,7 @@ def extract_traces(f_in, cell_masks, neuropil_masks, batch_size=500,
     inds = torch.tensor([ccol_indices, row_indices], dtype=torch.long, device=device)
     cmasks = torch.sparse_coo_tensor(inds, cell_lam,
                                      size=(Ly*Lx, ncells))
-    cmasks = cmasks.to_sparse_csc()
+    cmasks = _to_fast_sparse(cmasks)
 
     F = np.zeros((ncells, n_frames), np.float32)
     Fneu = np.zeros((ncells, n_frames), np.float32)

@@ -415,9 +415,6 @@ def compute_shifts(refAndMasks, fr_reg, maxregshift=0.1, smooth_sigma_time=0,
         if device.type == "cuda":
             torch.cuda.empty_cache()    
 
-        if device.type == "mps":
-            torch.mps.empty_cache()
-
     return ymax, xmax, cmax, ymax1, xmax1, cmax1, None, None
 
 def shift_frames(fr_torch, yoff, xoff, yoff1=None, xoff1=None, blocks=None, 

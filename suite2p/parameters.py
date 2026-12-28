@@ -224,7 +224,7 @@ SETTINGS = {
         "min": None,
         "max": None,
         "default": "cuda",
-        "description": "Torch device using GPU ('cuda') or CPU ('cpu').",
+        "description": "Torch device using NVIDIA GPU ('cuda'), Apple GPU ('mps') or CPU ('cpu'). On a Mac, 'cuda' uses the Apple GPU if available.",
     },
     "tau": {
         "gui_name": "Ca timescale",

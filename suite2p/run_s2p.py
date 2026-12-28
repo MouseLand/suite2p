@@ -110,7 +110,10 @@ def logger_setup(save_path=None):
 
 def _assign_torch_device(str_device):
     """
-    Validate and return a torch device, falling back to CPU if unavailable.
+    Validate and return a torch device, falling back if it is unavailable.
+
+    "cuda" is the default setting, so on a Mac without CUDA it falls back to the
+    Apple GPU ("mps") if there is one. Everything else falls back to the CPU.
 
     Parameters
     ----------
@@ -120,9 +123,12 @@ def _assign_torch_device(str_device):
     Returns
     -------
     device : torch.device
-        Validated torch device. Falls back to CPU if the requested device
-        is not available.
+        Validated torch device.
     """
+    if (str_device.startswith("cuda") and not torch.cuda.is_available()
+            and torch.backends.mps.is_available()):
+        logger.info(f"torch.device('{str_device}') not available, using Apple GPU ('mps').")
+        str_device = "mps"
     if str_device == "cpu":
         logger.info("** using CPU **")
         return torch.device(str_device)

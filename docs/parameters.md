@@ -37,7 +37,7 @@ Suite2p can be run with different configurations using the db and settings dicti
 
 | Key | GUI Name | Type | Default | Description |
 |---|---|---|---|---|
-| `torch_device` | Torch device | `<class 'str'>` | `cuda` | Torch device using GPU ('cuda') or CPU ('cpu'). |
+| `torch_device` | Torch device | `<class 'str'>` | `cuda` | Torch device using NVIDIA GPU ('cuda'), Apple GPU ('mps') or CPU ('cpu'). On a Mac, 'cuda' uses the Apple GPU if available. |
 | `tau` | Ca timescale | `<class 'float'>` | `1.0` | Timescale for deconvolution and binning in seconds. |
 | `fs` | Sampling frequency | `<class 'float'>` | `10.0` | Sampling rate per plane. |
 | `diameter` | Diameter | `<class 'list'>` | `[12.0, 12.0]` | ROI diameter in Y and X pixels for sourcery and cellpose detection. |

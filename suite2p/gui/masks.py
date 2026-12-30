@@ -531,7 +531,7 @@ def add_roi(parent, n, i):
     parent.rois["iROI"][i, 0, ypix, xpix] = n
     parent.rois["Lam"][i, 2, ypix, xpix] = parent.rois["Lam"][i, 1, ypix, xpix]
     parent.rois["Lam"][i, 1, ypix, xpix] = parent.rois["Lam"][i, 0, ypix, xpix]
-    parent.rois["Lam"][i, 0, ypix, xpix] = lam  #/ lam.sum()
+    parent.rois["Lam"][i, 0, ypix, xpix] = lam / lam.sum()
 
     # set whether or not an ROI + weighting of pixels
     parent.rois["Sroi"][i, ypix, xpix] = 1
